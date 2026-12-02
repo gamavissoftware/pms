@@ -634,7 +634,7 @@ class Sap_service
         return array(
             'Series' => (int) sap_customer_series,
             'CardCode' => null,
-            'CardName' => $this->null_if_empty(isset($row['company_name']) ? $row['company_name'] : ''),
+            'CardName' => $this->card_name(isset($row['company_name']) ? $row['company_name'] : ''),
             'CardType' => 'cCustomer',
             'GroupCode' => (int) sap_customer_group_code,
             'Phone1' => $this->null_if_empty(isset($row['contact_no']) ? $row['contact_no'] : ''),
@@ -687,7 +687,7 @@ class Sap_service
         return array(
             'Series' => (int) sap_customer_series,
             'CardCode' => null,
-            'CardName' => $this->null_if_empty($base['company_name']),
+            'CardName' => $this->card_name($base['company_name']),
             'CardType' => 'cCustomer',
             'GroupCode' => (int) sap_customer_group_code,
             'Phone1' => $this->null_if_empty($base['contact_no']),
@@ -1080,6 +1080,18 @@ class Sap_service
             'Phone1' => ($phone !== '' && $phone !== '-') ? $phone : null,
             'E_Mail' => strpos($email, '@') !== false ? $email : null
         ));
+    }
+
+    // Customer names always go to SAP in capitals (SAP business partner names are kept in uppercase), trimmed to SAP's 100 characters.
+    private function card_name($value)
+    {
+        $name = trim(preg_replace('/\s+/', ' ', (string) $value));
+        if ($name === '') {
+            return null;
+        }
+        $name = function_exists('mb_strtoupper') ? mb_strtoupper($name, 'UTF-8') : strtoupper($name);
+
+        return function_exists('mb_substr') ? mb_substr($name, 0, 100) : substr($name, 0, 100);
     }
 
     private function null_if_empty($value)
