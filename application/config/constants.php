@@ -223,7 +223,8 @@ defined('sap_ssl_verify') OR define('sap_ssl_verify', getenv('SAP_SSL_VERIFY') =
 // Fallback for the last finished goods number in SAP (SPFGMCH04211); the live last number is read from SAP when a code is assigned
 defined('fg_code_last_number') OR define('fg_code_last_number', (int) (getenv('FG_CODE_LAST_NUMBER') ?: 4211));
 // Sales quotation -> SAP (Quotations API). Blank values are left out of the request so SAP uses its own defaults.
-defined('sap_quote_warehouse') OR define('sap_quote_warehouse', getenv('SAP_QUOTE_WAREHOUSE') ?: '');
+defined('sap_quote_warehouse') OR define('sap_quote_warehouse', getenv('SAP_QUOTE_WAREHOUSE') ?: 'FGSP59'); // Finished Goods Store - SP (Plant-59)
+defined('sap_quote_branch_id') OR define('sap_quote_branch_id', getenv('SAP_QUOTE_BRANCH_ID') ?: 1); // SAP business place: 1 = Plant-59, 2 = Plant-6
 defined('sap_quote_tax_code') OR define('sap_quote_tax_code', getenv('SAP_QUOTE_TAX_CODE') ?: '');
 defined('sap_quote_sales_person_code') OR define('sap_quote_sales_person_code', getenv('SAP_QUOTE_SALES_PERSON_CODE') ?: '');
 /* Overtime module outgoing mail. Point these at whichever automated PMS mailbox should

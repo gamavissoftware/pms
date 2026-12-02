@@ -503,6 +503,7 @@ class Sap_service
             'CardCode' => $card_code,
             'NumAtCard' => $this->null_if_empty($quote['ref_no']),
             'Comments' => $this->null_if_empty(substr($remarks, 0, 254)),
+            'BPL_IDAssignedToInvoice' => (int) sap_quote_branch_id,   // SAP requires an active branch (business place) on the quotation
             'DocumentLines' => array($row)
         );
         if (isset($currencies[(string) $quote['currency']])) {
