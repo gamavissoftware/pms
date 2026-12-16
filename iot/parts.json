@@ -1,0 +1,17 @@
+{
+  "_readme": [
+    "Maps an NC programme name to the part it makes, for the machine dashboard.",
+    "The dashboard prefers the programme's own comment line; this file is only",
+    "used when that comment is empty, which it is on both machines today.",
+    "",
+    "To stop maintaining this file: put the part name in the NC programme header",
+    "as a comment, e.g.  O1234 (HOUSING-PLATE)  - the control then publishes it",
+    "and the dashboard picks it up on its own.",
+    "",
+    "Edit 'programmes' below. Leave a value empty to mean 'not known yet'."
+  ],
+  "programs": {
+    "M11A41477": "",
+    "Z0OFFSET": ""
+  }
+}

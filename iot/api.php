@@ -20,6 +20,27 @@ header('X-Robots-Tag: noindex, nofollow');
    We know which machine that is, so fold it onto the right serial. Once the
    collector fix is deployed on the plant PC this mapping simply stops matching. */
 const JUNK_IS = 'M8013EW237N';
+
+/**
+ * Part name.
+ *
+ * These controls publish no part-name item. What they do publish is
+ * PROGRAM_COMMENT ("program_cmt") - the comment in the NC program header,
+ * which is the "Comment:" box on the Mazak dashboard. On both machines it is
+ * currently empty, so the comment alone cannot name the part yet.
+ *
+ * So: use the comment when the programmer has written one, otherwise look the
+ * programme up in parts.json, which is edited by hand and needs no machine
+ * change. Put the part name in the NC header - O1234 (HOUSING-PLATE) - and it
+ * starts arriving on its own, with no mapping to maintain.
+ */
+function part_map() {
+    $f = __DIR__ . '/parts.json';
+    if (!is_file($f)) { return array(); }
+    $j = json_decode(file_get_contents($f), true);
+    if (!is_array($j) || !isset($j['programs']) || !is_array($j['programs'])) { return array(); }
+    return $j['programs'];
+}
 $LABELS = array(
     'M8013EW237N' => array('VMC-01', 'Machine 01'),
     'M8017C8246N' => array('VMC-02', 'Machine 02'),
@@ -46,6 +67,21 @@ $now      = new DateTime('now');
 $dayStart = new DateTime('today');
 $nowS     = $now->format('Y-m-d H:i:s');
 $dayS     = $dayStart->format('Y-m-d H:i:s');
+
+/* ----------------------------------------------- commissioning helper */
+/* ?items=1 lists every current data item per machine. Used when working out
+   which item a figure like the part name actually arrives on. */
+if (isset($_GET['items'])) {
+    $out = array();
+    $q = $cn->query("SELECT m.device_uuid, c.machine_id, c.type, c.sub_type, c.item_name,
+                            c.value_text, c.value_num, c.ts
+                     FROM iot_current c JOIN iot_machine m ON m.id = c.machine_id
+                     ORDER BY c.machine_id, c.type");
+    while ($r = $q->fetch_assoc()) { $out[] = $r; }
+    echo json_encode(array('ok' => true, 'count' => count($out), 'items' => $out));
+    $cn->close();
+    exit;
+}
 
 /* ---------------------------------------------------------- machines */
 
@@ -90,14 +126,48 @@ ksort($groups);
 
 /* ------------------------------------------------- helpers per machine */
 
+/** Decodes character references and drops control characters. Returns '' for
+ *  anything the control uses to mean "nothing": UNAVAILABLE, blanks, a bare CR. */
+function clean_text($v) {
+    if ($v === null) { return ''; }
+    $d = preg_replace_callback('/&#(x[0-9a-f]+|[0-9]+);/i', function ($m) {
+        $c = $m[1];
+        $n = (strtolower($c[0]) === 'x') ? hexdec(substr($c, 1)) : (int) $c;
+        return ($n >= 0 && $n <= 0x10FFFF) ? mb_chr($n, 'UTF-8') : '';
+    }, (string) $v);
+    $d = trim(preg_replace('/[\x00-\x1F\x7F-\x9F]+/u', ' ', $d));
+    if ($d === '' || strcasecmp($d, 'UNAVAILABLE') === 0) { return ''; }
+    return $d;
+}
+
+/**
+ * These Mazak agents publish two sets of most items - a primary and a second
+ * path/spindle ("program" and "program2", "PartCountAct" and "PartCountAct2").
+ * The secondary set is almost always UNAVAILABLE, so taking whichever row was
+ * written last picks the wrong one at random: VMC-01 reported a part count of
+ * 0 while the control showed 21. Rank the candidates instead of racing them.
+ */
+function rank_item($r) {
+    $name = strtolower((string) $r['item_name']);
+    $has  = clean_text($r['value_text']) !== '' || $r['value_num'] !== null;
+    $score = $has ? 100 : 0;                        /* a real value always wins */
+    if (strpos($name, 'sub') === 0) { $score -= 40; }   /* a subprogram is not the running programme */
+    if (preg_match('/2(_|$)/', $name)) { $score -= 20; } /* the second path */
+    return $score;
+}
+
 function latest($cn, $ids, $types) {
     $in  = implode(',', $ids);
     $t   = "'" . implode("','", array_map(function ($x) { return addslashes($x); }, $types)) . "'";
     $out = array();
     $q = $cn->query("SELECT type, sub_type, value_text, value_num, ts, item_name
-                     FROM iot_current WHERE machine_id IN ($in) AND type IN ($t)
-                     ORDER BY ts ASC");
-    while ($r = $q->fetch_assoc()) { $out[$r['type']] = $r; }   /* last write wins = newest */
+                     FROM iot_current WHERE machine_id IN ($in) AND type IN ($t)");
+    while ($r = $q->fetch_assoc()) {
+        $k = $r['type'];
+        if (!isset($out[$k])) { $out[$k] = $r; continue; }
+        $a = rank_item($r); $b = rank_item($out[$k]);
+        if ($a > $b || ($a === $b && $r['ts'] > $out[$k]['ts'])) { $out[$k] = $r; }
+    }
     return $out;
 }
 
@@ -117,6 +187,7 @@ foreach ($groups as $key => $g) {
         'ROTARY_VELOCITY', 'PATH_FEEDRATE', 'PATH_FEEDRATE_OVERRIDE',
         'ROTARY_VELOCITY_OVERRIDE', 'DOOR_STATE', 'EMERGENCY_STOP',
         'AVAILABILITY', 'POWER_STATE', 'LINE', 'PROGRAM_COMMENT', 'FUNCTIONAL_MODE',
+        'PALLET_ID', 'PROGRAM_EDIT_NAME',
     ));
     $val = function ($t, $field = 'value_text') use ($cur) {
         return isset($cur[$t]) ? $cur[$t][$field] : null;
@@ -169,6 +240,18 @@ foreach ($groups as $key => $g) {
         );
     }
 
+    $programme = clean_text($val('PROGRAM'));
+    $comment   = clean_text($val('PROGRAM_COMMENT'));
+    $map       = part_map();
+    $mapped    = ($programme !== '' && isset($map[$programme])) ? trim((string) $map[$programme]) : '';
+    if ($comment !== '') {
+        $partName = $comment; $partFrom = 'program comment';
+    } elseif ($mapped !== '') {
+        $partName = $mapped; $partFrom = 'programme mapping';
+    } else {
+        $partName = null; $partFrom = null;
+    }
+
     $exec   = $val('EXECUTION');
     $seen   = $g['last_seen'] ? strtotime($g['last_seen']) : 0;
     $online = $seen > 0 && (time() - $seen) < 180;
@@ -183,8 +266,12 @@ foreach ($groups as $key => $g) {
         'lastSeen'     => $seen ? date('c', $seen) : null,
         'execution'    => $online ? $exec : null,
         'mode'         => $val('CONTROLLER_MODE'),
-        'program'      => $val('PROGRAM'),
-        'programNote'  => $val('PROGRAM_COMMENT'),
+        'program'      => $programme !== '' ? $programme : null,
+        'programNote'  => $comment !== '' ? $comment : null,
+        'partName'     => $partName,
+        'partNameFrom' => $partFrom,
+        'subProgram'   => clean_text($val('PROGRAM_EDIT_NAME')) ?: null,
+        'palletId'     => clean_text($val('PALLET_ID')) ?: null,
         'line'         => $val('LINE'),
         'partCount'    => $val('PART_COUNT', 'value_num'),
         'tool'         => $val('TOOL_NUMBER'),

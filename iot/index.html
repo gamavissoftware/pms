@@ -614,10 +614,16 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
        '</div></div>' +
 
       '<div class="grid2">' +
-       '<div><div class="l">Programme</div><div class="v m">' + txt(m.program) + '</div></div>' +
+       '<div><div class="l">Part</div><div class="v">' +
+         (m.partName ? esc(m.partName) +
+            '<span class="sb" style="display:block;font-weight:400">from ' + esc(m.partNameFrom) + '</span>'
+          : '<span style="color:var(--mut)">not named yet</span>') + '</div></div>' +
+       '<div><div class="l">Programme</div><div class="v m">' + txt(m.program) +
+         (m.palletId ? '<span class="sb"> \u00b7 pallet ' + esc(m.palletId) + '</span>' : '') +
+       '</div></div>' +
        '<div><div class="l">Controller mode</div><div class="v m">' + txt(m.mode) + '</div></div>' +
        '<div><div class="l">Part count (control)</div><div class="v m">' + num(m.partCount) + '</div></div>' +
-       '<div><div class="l">Parts / target</div><div class="v m">' + na() + '</div></div>' +
+       '<div><div class="l">Target</div><div class="v m">' + na() + '</div></div>' +
        '<div><div class="l">Spindle</div><div class="v m">' +
          (m.spindleRpm === null ? '—' : num(m.spindleRpm, 0, ' rpm')) +
          (m.spindleLoad !== null && m.spindleLoad !== undefined ? ' · ' + num(m.spindleLoad, 0, '% load') : '') +
