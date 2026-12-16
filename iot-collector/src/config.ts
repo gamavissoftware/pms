@@ -50,6 +50,19 @@ export function loadConfig(file?: string): Config {
     if (!a.url) throw new Error(`config: agent "${a.key}" needs a "url"`);
   }
 
+  /**
+   * Relative spool and log paths are anchored to the config file's own folder,
+   * never to the current directory. A Windows service does not reliably start
+   * in the application folder, and a spool resolved against C:\Windows\System32
+   * fails to open - which would show up only once the collector is running as a
+   * service, long after it worked by hand.
+   */
+  const base = path.dirname(resolved);
+  const anchor = (p: string) => (path.isAbsolute(p) ? p : path.resolve(base, p));
+
+  const spool = { ...DEFAULTS.spool, ...raw.spool };
+  const log = { ...DEFAULTS.log, ...raw.log };
+
   return {
     site: raw.site,
     collectorId: raw.collectorId ?? process.env.COMPUTERNAME ?? 'collector',
@@ -57,7 +70,7 @@ export function loadConfig(file?: string): Config {
     uplink: { ...DEFAULTS.uplink, ...raw.uplink } as Config['uplink'],
     poll: { ...DEFAULTS.poll, ...raw.poll },
     downsample: { ...DEFAULTS.downsample, ...raw.downsample },
-    spool: { ...DEFAULTS.spool, ...raw.spool },
-    log: { ...DEFAULTS.log, ...raw.log },
+    spool: { ...spool, path: anchor(spool.path) },
+    log: { ...log, dir: anchor(log.dir) },
   };
 }
