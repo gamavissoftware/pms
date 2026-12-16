@@ -6,7 +6,19 @@ on the current Hostinger hosting, or Node on a VPS - the collector does not care
 ## Endpoint
 
 ```
-POST /api/iot/ingest
+POST https://pms.shubhampack.in/index.php/api/iot/ingest
+```
+
+`index.php` is in the path deliberately. The PMS `.htaccess` on this host has no
+CodeIgniter rewrite rule, so `/api/iot/ingest` is served by the hosting platform
+and returns its own 404 page - the request never reaches the application. Every
+route in this app is reached the same way. Do not "fix" this by adding a rewrite
+rule to `.htaccess`: that changes URL handling for the whole live PMS.
+
+The health check is the same shape:
+
+```
+GET https://pms.shubhampack.in/index.php/api/iot/health
 ```
 
 ### Request headers

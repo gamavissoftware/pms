@@ -26,7 +26,7 @@ must never be committed. Use a different key per site.
 ## 3. Check it
 
 ```
-curl -s -H "X-Api-Key: <key>" https://pms.shubhampack.in/api/iot/health
+curl -s -H "X-Api-Key: <key>" https://pms.shubhampack.in/index.php/api/iot/health
 ```
 
 Expect `{"ok":true,...}` with a `machines` array (empty until the collector runs)
@@ -41,7 +41,7 @@ In the collector's `config.json`:
 
 ```json
 "uplink": {
-  "url": "https://pms.shubhampack.in/api/iot/ingest",
+  "url": "https://pms.shubhampack.in/index.php/api/iot/ingest",
   "apiKey": "<the same key>"
 }
 ```
@@ -49,6 +49,13 @@ In the collector's `config.json`:
 Start the collector and watch its log for `sent N records (accepted N, dup 0)`.
 Then re-run the health check — `machines` should list the Mazak and `last24h`
 should be counting.
+
+## Why `index.php` is in the URL
+
+This host's `.htaccess` has no CodeIgniter rewrite rule, so `/api/iot/ingest`
+never reaches the application and returns the hosting platform's 404 page.
+Every route in this PMS is reached through `index.php`. Do not add a rewrite
+rule to "tidy" the URL - that changes routing for the whole live application.
 
 ## What lands where
 

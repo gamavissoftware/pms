@@ -9,7 +9,7 @@
     }
   ],
   "uplink": {
-    "url": "https://pms.shubhampack.in/api/iot/ingest",
+    "url": "https://pms.shubhampack.in/index.php/api/iot/ingest",
     "apiKey": "CHANGE-ME",
     "batchSize": 500,
     "intervalMs": 5000,
