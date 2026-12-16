@@ -31,6 +31,37 @@ async function get(url: string, timeoutMs: number): Promise<string> {
   }
 }
 
+const CONTROL = /[\u0000-\u001F\u007F-\u009F]/g;
+const NUMERIC_REF = /&#(x[0-9a-f]+|[0-9]+);/gi;
+
+/**
+ * Decodes numeric character references. The parser is configured with parseAttributeValue
+ * false and leaves "&#13;" in an attribute as that literal five-character text, so a
+ * carriage-return uuid never looks like whitespace until this runs.
+ */
+function decodeRefs(s: string): string {
+  return s.replace(NUMERIC_REF, (_m, code: string) => {
+    const n = code[0].toLowerCase() === 'x' ? parseInt(code.slice(1), 16) : parseInt(code, 10);
+    return Number.isFinite(n) && n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
+  });
+}
+
+/**
+ * Normalises an identifier (uuid, serial). Decodes numeric refs, drops every whitespace and
+ * control character, then rejects whatever has no alphanumeric content left - so a uuid of
+ * " ", "\r" or "&#13;" all collapse to '' and the serial fallback can engage.
+ */
+function clean(v: unknown): string {
+  const out = decodeRefs(String(v ?? '')).replace(CONTROL, '').replace(/\s+/g, '');
+  return /[a-z0-9]/i.test(out) ? out : '';
+}
+
+/** Normalises a human-readable name: keeps internal spaces, collapsed to one. */
+function cleanName(v: unknown): string {
+  const out = decodeRefs(String(v ?? '')).replace(CONTROL, ' ').replace(/\s+/g, ' ').trim();
+  return /[a-z0-9]/i.test(out) ? out : '';
+}
+
 function asArray<T>(v: T | T[] | undefined): T[] {
   if (v === undefined || v === null) return [];
   return Array.isArray(v) ? v : [v];
@@ -85,11 +116,13 @@ export async function fetchProbe(agentUrl: string, timeoutMs = 30000): Promise<D
   for (const dev of asArray(root.Devices?.Device)) {
     const items = new Map<string, DataItemDef>();
     collectItems(dev, '', items);
-    const rawUuid = String(dev['@_uuid'] ?? '').trim();
-    const name = String(dev['@_name'] ?? '').trim();
-    // The Shubham agent ships uuid=" ". Fall back to serial, then name, so records stay
-    // attributable; see docs/OPERATIONS.md for fixing this properly in the agent config.
-    const serial = String(dev.Description?.['@_serialNumber'] ?? '').trim();
+    const rawUuid = clean(dev['@_uuid']);
+    const name = cleanName(dev['@_name']);
+    // The Shubham agents ship uuid=" " on one machine and uuid="&#13;" on the other, and the
+    // second arrives as that literal text, not as a control character - hence clean()
+    // decoding numeric refs rather than just trimming. Fall back to serial, then name, so
+    // records stay attributable; see docs/OPERATIONS.md for fixing this in the agent config.
+    const serial = clean(dev.Description?.['@_serialNumber']);
     devices.push({
       uuid: rawUuid || serial || name || 'unknown-device',
       name: name || rawUuid || serial || 'unknown-device',
