@@ -7,6 +7,14 @@ import { backoffMs, logSend, sendBatch } from './uplink.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// node:sqlite still prints an ExperimentalWarning on some Node versions. It is
+// noise in a service log that runs for months; every other warning is kept.
+process.removeAllListeners('warning');
+process.on('warning', (w) => {
+  if (w.name === 'ExperimentalWarning' && /SQLite/i.test(w.message)) return;
+  console.warn(`${w.name}: ${w.message}`);
+});
+
 async function main(): Promise<void> {
   const cfg = loadConfig(process.argv[2]);
   configureLogger(cfg.log);

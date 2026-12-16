@@ -20,7 +20,9 @@ Mazak adapter -> MTConnect agent -> [ this collector ] -> HTTPS -> PMS ingest ->
 
 ## Install on the industrial PC
 
-1. Install **Node.js 20 LTS or newer** (`node --version` to confirm).
+1. Install **Node.js 24 LTS or newer** (`node --version` to confirm).
+   SQLite comes from Node itself, so there is nothing to compile and no build
+   tools are needed.
 2. Copy this folder to `C:\gamavis\collector`.
 3. From that folder, in a normal prompt:
 

@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "description": "Gamavis machine data collector - reads MTConnect agents and forwards to the Shubham Pack PMS",
   "type": "module",
-  "engines": { "node": ">=20.0.0" },
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
@@ -14,14 +16,12 @@
     "uninstall-service": "node scripts/uninstall-service.cjs"
   },
   "dependencies": {
-    "better-sqlite3": "^11.5.0",
     "fast-xml-parser": "^4.5.0"
   },
   "optionalDependencies": {
     "node-windows": "^1.0.0-beta.8"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.11",
     "@types/node": "^22.9.0",
     "typescript": "^5.6.3"
   }

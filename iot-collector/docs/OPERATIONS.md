@@ -80,6 +80,8 @@ Beyond that the oldest rows are dropped and the log says so with an `ERROR` line
 | `send failed (413)` | Batch too large for the server. Lower `uplink.batchSize`. |
 | `queued` climbing, no error | The server is returning 200 but slowly. Check server load. |
 | Service will not start | Run `npm start` by hand from the folder - the error prints to the console |
+| `npm install` fails on `better-sqlite3` | You are on an old copy. This project has no native dependencies; SQLite comes from Node. Take the current `iot-collector` folder and delete `node_modules` before reinstalling. |
+| `'tsc' is not recognized` | `npm install` did not finish. Fix that error first; the build cannot run until it does. |
 | Everything reads `UNAVAILABLE` | The agent is running but its adapter is not connected to the machine |
 
 ## Routine checks
