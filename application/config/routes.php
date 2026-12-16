@@ -177,3 +177,7 @@ $route['chat/archive/(:num)']         = 'Chat/archive_zip/$1';
 $route['department-sheets']                 = 'Department_sheet_links/index';
 $route['department-sheets/save']            = 'Department_sheet_links/save';
 $route['department-sheets/delete/(:num)']   = 'Department_sheet_links/delete/$1';
+
+// ── Machine monitoring (MTConnect ingest from the plant collector) ───────────
+$route['api/iot/ingest']              = 'Iot_api/ingest';         // POST, from the Thinvent PC
+$route['api/iot/health']              = 'Iot_api/health';         // GET,  key-protected check

@@ -1,0 +1,11 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+/**
+ * Machine monitoring ingest.
+ * Copy to iot.php and set a long random key. The same value goes into the
+ * collector's config.json as uplink.apiKey. Use a different key per site.
+ *
+ * Generate one with:  php -r "echo bin2hex(random_bytes(24));"
+ */
+$config['ingest_api_key'] = 'CHANGE-ME';
