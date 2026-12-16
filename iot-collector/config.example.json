@@ -1,0 +1,39 @@
+{
+  "site": "shubham-faridabad",
+  "collectorId": "THINVENT-PC",
+  "agents": [
+    {
+      "key": "THINVENT-AGENT",
+      "url": "http://127.0.0.1:5000",
+      "enabled": true
+    }
+  ],
+  "uplink": {
+    "url": "https://pms.shubhampack.in/index.php/api/iot/ingest",
+    "apiKey": "CHANGE-ME",
+    "batchSize": 500,
+    "intervalMs": 5000,
+    "timeoutMs": 30000,
+    "gzip": true
+  },
+  "poll": {
+    "sampleCount": 2000,
+    "idleDelayMs": 1000,
+    "errorDelayMs": 5000
+  },
+  "downsample": {
+    "enabled": true,
+    "minIntervalMs": 1000,
+    "deadbandPercent": 1.0
+  },
+  "spool": {
+    "path": "./data/spool.db",
+    "maxRows": 2000000,
+    "retentionHours": 168
+  },
+  "log": {
+    "dir": "./logs",
+    "level": "info",
+    "maxFiles": 14
+  }
+}

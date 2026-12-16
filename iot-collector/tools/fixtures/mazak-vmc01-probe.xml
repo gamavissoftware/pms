@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MTConnectDevices xmlns:m="urn:mtconnect.org:MTConnectDevices:1.3" xmlns="urn:mtconnect.org:MTConnectDevices:1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:mtconnect.org:MTConnectDevices:1.3 /schemas/MTConnectDevices_1.3.xsd">
+<Header creationTime="2026-12-16T07:19:08Z" sender="THINVENT-PC" instanceId="1797404714" version="1.4.0.10" assetBufferSize="1024" assetCount="0" bufferSize="131072"/>
+<Devices>
+<Device id="d1" name="Mazak" uuid=" ">
+<Description manufacturer="Mazak Corporation" serialNumber="M8013EW237N">Mill w/Smooth-Ez</Description>
+<DataItems>
+<DataItem category="EVENT" id="avail" type="AVAILABILITY"/>
+<DataItem category="EVENT" id="functionalmode" name="functionalmode" type="FUNCTIONAL_MODE"/>
+<DataItem category="EVENT" id="door" name="doorstate" type="DOOR_STATE"/>
+<DataItem category="EVENT" id="pltnum" name="pallet_num" type="PALLET_ID"/>
+<DataItem category="EVENT" id="d1_asset_chg" type="ASSET_CHANGED"/>
+<DataItem category="EVENT" id="d1_asset_rem" type="ASSET_REMOVED"/>
+</DataItems>
+<Components>
+<Axes id="a" name="base">
+<DataItems>
+<DataItem category="CONDITION" id="servo" name="servo_cond" type="ACTUATOR"/>
+</DataItems>
+<Components>
+<Linear id="x" name="X">
+<DataItems>
+<DataItem category="SAMPLE" coordinateSystem="MACHINE" id="xpm" name="Xabs" nativeUnits="MILLIMETER" subType="ACTUAL" type="POSITION" units="MILLIMETER"/>
+<DataItem category="SAMPLE" coordinateSystem="WORK" id="xpw" name="Xpos" nativeUnits="MILLIMETER" subType="ACTUAL" type="POSITION" units="MILLIMETER"/>
+<DataItem category="CONDITION" id="xt" name="Xtravel" type="POSITION"/>
+<DataItem category="SAMPLE" id="xl" name="Xload" nativeUnits="PERCENT" type="LOAD" units="PERCENT"/>
+<DataItem category="SAMPLE" id="xf" name="Xfrt" nativeUnits="MILLIMETER/SECOND" type="AXIS_FEEDRATE" units="MILLIMETER/SECOND"/>
+</DataItems>
+</Linear>
+<Linear id="y" name="Y">
+<DataItems>
+<DataItem category="SAMPLE" coordinateSystem="MACHINE" id="ypm" name="Yabs" nativeUnits="MILLIMETER" subType="ACTUAL" type="POSITION" units="MILLIMETER"/>
+<DataItem category="SAMPLE" coordinateSystem="WORK" id="ypw" name="Ypos" nativeUnits="MILLIMETER" subType="ACTUAL" type="POSITION" units="MILLIMETER"/>
+<DataItem category="CONDITION" id="yt" name="Ytravel" type="POSITION"/>
+<DataItem category="SAMPLE" id="yl" name="Yload" nativeUnits="PERCENT" type="LOAD" units="PERCENT"/>
+<DataItem category="SAMPLE" id="yf" name="Yfrt" nativeUnits="MILLIMETER/SECOND" type="AXIS_FEEDRATE" units="MILLIMETER/SECOND"/>
+</DataItems>
+</Linear>
+<Linear id="z" name="Z">
+<DataItems>
+<DataItem category="SAMPLE" coordinateSystem="MACHINE" id="zpm" name="Zabs" nativeUnits="MILLIMETER" subType="ACTUAL" type="POSITION" units="MILLIMETER"/>
+<DataItem category="SAMPLE" coordinateSystem="WORK" id="zpw" name="Zpos" nativeUnits="MILLIMETER" subType="ACTUAL" type="POSITION" units="MILLIMETER"/>
+<DataItem category="CONDITION" id="zt" name="Ztravel" type="POSITION"/>
+<DataItem category="SAMPLE" id="zl" name="Zload" nativeUnits="PERCENT" type="LOAD" units="PERCENT"/>
+<DataItem category="SAMPLE" id="zf" name="Zfrt" nativeUnits="MILLIMETER/SECOND" type="AXIS_FEEDRATE" units="MILLIMETER/SECOND"/>
+</DataItems>
+</Linear>
+<Rotary id="c" name="C">
+<DataItems>
+<DataItem category="SAMPLE" id="cl" name="Cload" nativeUnits="PERCENT" type="LOAD" units="PERCENT"/>
+<DataItem category="SAMPLE" id="sl" name="Sload" nativeUnits="PERCENT" type="LOAD" units="PERCENT"/>
+<DataItem category="CONDITION" id="ct" name="Ctravel" type="ANGLE"/>
+<DataItem category="SAMPLE" id="cf" name="Cfrt" nativeUnits="DEGREE/MINUTE" type="ANGULAR_VELOCITY" units="DEGREE/SECOND"/>
+<DataItem category="SAMPLE" id="cs" name="Srpm" nativeUnits="REVOLUTION/MINUTE" subType="ACTUAL" type="ROTARY_VELOCITY" units="REVOLUTION/MINUTE"/>
+<DataItem category="SAMPLE" id="ctemp" name="Stemp" nativeUnits="CELSIUS" type="TEMPERATURE" units="CELSIUS"/>
+<DataItem category="SAMPLE" coordinateSystem="MACHINE" id="cposm" name="Cabs" nativeUnits="DEGREE" subType="ACTUAL" type="ANGLE" units="DEGREE"/>
+<DataItem category="SAMPLE" coordinateSystem="WORK" id="cposw" name="Cpos" nativeUnits="DEGREE" subType="ACTUAL" type="ANGLE" units="DEGREE"/>
+<DataItem category="EVENT" id="rf" name="crfunc" type="ROTARY_MODE">
+<Constraints>
+<Value>CONTOUR</Value>
+<Value>SPINDLE</Value>
+<Value>INDEX</Value>
+</Constraints>
+</DataItem>
+<DataItem category="CONDITION" id="spc" name="Sload_cond" type="LOAD"/>
+<DataItem category="CONDITION" id="tmp" name="Stemp_cond" type="TEMPERATURE"/>
+</DataItems>
+</Rotary>
+<Rotary id="c2" name="C2">
+<DataItems>
+<DataItem category="SAMPLE" id="cl2" name="C2load" nativeUnits="PERCENT" type="LOAD" units="PERCENT"/>
+<DataItem category="SAMPLE" id="sl2" name="S2load" nativeUnits="PERCENT" type="LOAD" units="PERCENT"/>
+<DataItem category="CONDITION" id="ct2" name="C2travel" type="ANGLE"/>
+<DataItem category="SAMPLE" id="cf2" name="C2frt" nativeUnits="DEGREE/MINUTE" type="ANGULAR_VELOCITY" units="DEGREE/SECOND"/>
+<DataItem category="SAMPLE" id="cs2" name="S2rpm" nativeUnits="REVOLUTION/MINUTE" subType="ACTUAL" type="ROTARY_VELOCITY" units="REVOLUTION/MINUTE"/>
+<DataItem category="SAMPLE" id="ctemp2" name="S2temp" nativeUnits="CELSIUS" type="TEMPERATURE" units="CELSIUS"/>
+<DataItem category="SAMPLE" coordinateSystem="MACHINE" id="cpos2m" name="C2abs" nativeUnits="DEGREE" subType="ACTUAL" type="ANGLE" units="DEGREE"/>
+<DataItem category="SAMPLE" coordinateSystem="WORK" id="cpos2w" name="C2pos" nativeUnits="DEGREE" subType="ACTUAL" type="ANGLE" units="DEGREE"/>
+<DataItem category="EVENT" id="rf2" name="c2rfunc" type="ROTARY_MODE">
+<Constraints>
+<Value>CONTOUR</Value>
+<Value>SPINDLE</Value>
+<Value>INDEX</Value>
+</Constraints>
+</DataItem>
+<DataItem category="CONDITION" id="spc2" name="S2load_cond" type="LOAD"/>
+<DataItem category="CONDITION" id="tmp2" name="S2temp_cond" type="TEMPERATURE"/>
+</DataItems>
+</Rotary>
+<Rotary id="c3" name="C3">
+<DataItems>
+<DataItem category="SAMPLE" id="cl3" name="C3load" nativeUnits="PERCENT" type="LOAD" units="PERCENT"/>
+<DataItem category="SAMPLE" id="sl3" name="S3load" nativeUnits="PERCENT" type="LOAD" units="PERCENT"/>
+<DataItem category="CONDITION" id="ct3" name="C3travel" type="ANGLE"/>
+<DataItem category="SAMPLE" id="cf3" name="S3frt" nativeUnits="DEGREE/MINUTE" type="ANGULAR_VELOCITY" units="DEGREE/SECOND"/>
+<DataItem category="SAMPLE" id="cs3" name="S3rpm" nativeUnits="REVOLUTION/MINUTE" subType="ACTUAL" type="ROTARY_VELOCITY" units="REVOLUTION/MINUTE"/>
+<DataItem category="SAMPLE" id="ctemp3" name="S3temp" nativeUnits="CELSIUS" type="TEMPERATURE" units="CELSIUS"/>
+<DataItem category="SAMPLE" coordinateSystem="MACHINE" id="cpos3m" name="C3abs" nativeUnits="DEGREE" subType="ACTUAL" type="ANGLE" units="DEGREE"/>
+<DataItem category="SAMPLE" coordinateSystem="WORK" id="cpos3w" name="C3pos" nativeUnits="DEGREE" subType="ACTUAL" type="ANGLE" units="DEGREE"/>
+<DataItem category="EVENT" id="rf3" name="c3rfunc" type="ROTARY_MODE">
+<Constraints>
+<Value>CONTOUR</Value>
+<Value>SPINDLE</Value>
+<Value>INDEX</Value>
+</Constraints>
+</DataItem>
+<DataItem category="CONDITION" id="spc3" name="S3load_cond" type="LOAD"/>
+<DataItem category="CONDITION" id="tmp3" name="S3temp_cond" type="TEMPERATURE"/>
+</DataItems>
+</Rotary>
+<Linear id="w" name="Z2" nativeName="W">
+<DataItems>
+<DataItem category="SAMPLE" coordinateSystem="MACHINE" id="wpm" name="Wabs" nativeUnits="MILLIMETER" subType="ACTUAL" type="POSITION" units="MILLIMETER"/>
+<DataItem category="SAMPLE" coordinateSystem="WORK" id="wpw" name="Wpos" nativeUnits="MILLIMETER" subType="ACTUAL" type="POSITION" units="MILLIMETER"/>
+<DataItem category="CONDITION" id="wt" name="Wtravel" type="POSITION"/>
+<DataItem category="SAMPLE" id="wl" name="Wload" nativeUnits="PERCENT" type="LOAD" units="PERCENT"/>
+<DataItem category="SAMPLE" id="wf" name="Wfrt" nativeUnits="MILLIMETER/SECOND" type="AXIS_FEEDRATE" units="MILLIMETER/SECOND"/>
+</DataItems>
+</Linear>
+</Components>
+</Axes>
+<Controller id="cont" name="controller">
+<DataItems>
+<DataItem category="CONDITION" id="ccond" name="comms_cond" type="COMMUNICATIONS"/>
+<DataItem category="CONDITION" id="logic" name="logic_cond" type="LOGIC_PROGRAM"/>
+<DataItem category="CONDITION" id="system" name="system_cond" type="SYSTEM"/>
+<DataItem category="EVENT" id="estop" name="estop" type="EMERGENCY_STOP"/>
+<DataItem category="SAMPLE" id="atime" name="auto_time" subType="x:AUTO" type="ACCUMULATED_TIME"/>
+<DataItem category="SAMPLE" id="yltime" name="total_time" subType="x:TOTAL" type="ACCUMULATED_TIME"/>
+<DataItem category="SAMPLE" id="ctime" name="cut_time" subType="x:CUT" type="ACCUMULATED_TIME"/>
+</DataItems>
+<Components>
+<Path id="path1" name="path">
+<DataItems>
+<DataItem category="EVENT" id="peditmode" type="PROGRAM_EDIT"/>
+<DataItem category="EVENT" id="peditname" type="PROGRAM_EDIT_NAME"/>
+<DataItem category="EVENT" id="pfr" name="Frapidovr" subType="RAPID" type="PATH_FEEDRATE_OVERRIDE"/>
+<DataItem category="EVENT" id="pfo" name="Fovr" subType="ACTUAL" type="PATH_FEEDRATE_OVERRIDE"/>
+<DataItem category="EVENT" id="Sovr" name="Sovr" subType="ACTUAL" type="ROTARY_VELOCITY_OVERRIDE"/>
+<DataItem category="SAMPLE" coordinateSystem="WORK" id="pf" name="Fact" nativeUnits="MILLIMETER/SECOND" subType="ACTUAL" type="PATH_FEEDRATE" units="MILLIMETER/SECOND"/>
+<DataItem category="EVENT" id="pgm" name="program" type="PROGRAM"/>
+<DataItem category="EVENT" id="spgm" name="subprogram" subType="x:SUB" type="PROGRAM"/>
+<DataItem category="EVENT" id="ln" name="line" type="LINE"/>
+<DataItem category="EVENT" id="unit" name="unitNum" type="x:UNIT"/>
+<DataItem category="EVENT" id="seq" name="sequenceNum" type="x:SEQUENCE_NUMBER"/>
+<DataItem category="EVENT" id="pc" name="PartCountAct" type="PART_COUNT"/>
+<DataItem category="EVENT" id="tid" name="Tool_number" type="TOOL_NUMBER"/>
+<DataItem category="EVENT" id="tid1" name="Tool_group" type="x:TOOL_GROUP"/>
+<DataItem category="EVENT" id="tsuf1" name="Tool_suffix" type="x:TOOL_SUFFIX"/>
+<DataItem category="EVENT" id="exec" name="execution" type="EXECUTION"/>
+<DataItem category="EVENT" id="mode" name="mode" type="CONTROLLER_MODE"/>
+<DataItem category="EVENT" id="pcmt" name="program_cmt" type="PROGRAM_COMMENT"/>
+<DataItem category="EVENT" id="spcmt" name="subprogram_cmt" subType="x:SUB" type="PROGRAM_COMMENT"/>
+<DataItem category="CONDITION" id="motion" name="motion_cond" type="MOTION_PROGRAM"/>
+<DataItem category="CONDITION" id="path_system" name="path_system" type="SYSTEM"/>
+</DataItems>
+</Path>
+<Path id="path2" name="path2">
+<DataItems>
+<DataItem category="EVENT" id="peditmode2" type="PROGRAM_EDIT"/>
+<DataItem category="EVENT" id="peditname2" type="PROGRAM_EDIT_NAME"/>
+<DataItem category="EVENT" id="pfr2" name="Frapidovr2" subType="RAPID" type="PATH_FEEDRATE_OVERRIDE"/>
+<DataItem category="EVENT" id="pfo2" name="Fovr2" subType="ACTUAL" type="PATH_FEEDRATE_OVERRIDE"/>
+<DataItem category="EVENT" id="S2ovr" name="S2ovr" subType="ACTUAL" type="ROTARY_VELOCITY_OVERRIDE"/>
+<DataItem category="SAMPLE" coordinateSystem="WORK" id="pf2" name="Fact2" nativeUnits="MILLIMETER/SECOND" subType="ACTUAL" type="PATH_FEEDRATE" units="MILLIMETER/SECOND"/>
+<DataItem category="EVENT" id="pgm2" name="program2" type="PROGRAM"/>
+<DataItem category="EVENT" id="spgm2" name="subprogram2" subType="x:SUB" type="PROGRAM"/>
+<DataItem category="EVENT" id="ln2" name="line2" type="LINE"/>
+<DataItem category="EVENT" id="unit2" name="unitNum2" type="x:UNIT"/>
+<DataItem category="EVENT" id="seq2" name="sequenceNum2" type="x:SEQUENCE_NUMBER"/>
+<DataItem category="EVENT" id="pc2" name="PartCountAct2" type="PART_COUNT"/>
+<DataItem category="EVENT" id="tid2" name="Tool2_number" type="TOOL_NUMBER"/>
+<DataItem category="EVENT" id="tid5" name="Tool2_group" type="x:TOOL_GROUP"/>
+<DataItem category="EVENT" id="tsuf6" name="Tool2_suffix" type="x:TOOL_SUFFIX"/>
+<DataItem category="EVENT" id="exec2" name="execution2" type="EXECUTION"/>
+<DataItem category="EVENT" id="mode2" name="mode2" type="CONTROLLER_MODE"/>
+<DataItem category="EVENT" id="pcmt2" name="program_cmt2" type="MESSAGE"/>
+<DataItem category="EVENT" id="spcmt2" name="subprogram_cmt2" subType="x:SUB" type="MESSAGE"/>
+<DataItem category="CONDITION" id="motion2" name="motion_cond2" type="MOTION_PROGRAM"/>
+<DataItem category="CONDITION" id="path_system2" name="path_system2" type="SYSTEM"/>
+</DataItems>
+</Path>
+</Components>
+</Controller>
+<Systems id="systems" name="systems">
+<Components>
+<Electric id="elec" name="electric">
+<DataItems>
+<DataItem category="EVENT" id="pwr" name="power" type="POWER_STATE"/>
+<DataItem category="CONDITION" id="pwrt" name="electric_temp" type="TEMPERATURE"/>
+</DataItems>
+</Electric>
+<Hydraulic id="hydraulic" name="hydraulic">
+<DataItems>
+<DataItem category="CONDITION" id="hyd" name="hydra_cond" type="PRESSURE"/>
+</DataItems>
+</Hydraulic>
+<Coolant id="coolant" name="coolant">
+<DataItems>
+<DataItem category="CONDITION" id="coolpress" name="coolant_pres" type="PRESSURE"/>
+<DataItem category="CONDITION" id="cooltemp" name="coolant_temp" type="TEMPERATURE"/>
+<DataItem category="CONDITION" id="coollevel" name="coolant_level" type="LEVEL"/>
+<DataItem category="SAMPLE" id="conc" name="CONCENTRATION" nativeUnits="PERCENT" type="CONCENTRATION" units="PERCENT"/>
+</DataItems>
+</Coolant>
+<Pneumatic id="pneumatic" name="pneumatic">
+<DataItems>
+<DataItem category="CONDITION" id="pneupress" name="pneu_cond" type="PRESSURE"/>
+</DataItems>
+</Pneumatic>
+<Lubrication id="lubrication" name="lubrication">
+<DataItems>
+<DataItem category="CONDITION" id="slidelubelevel" name="slidelubelevel_cond" type="FILL_LEVEL"/>
+</DataItems>
+</Lubrication>
+</Components>
+</Systems>
+</Components>
+</Device>
+</Devices>
+</MTConnectDevices>

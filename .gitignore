@@ -8,6 +8,8 @@ application/config/database.php
 # Google service-account private key (project shubhampackapp).
 # Track firebase.json.sample instead.
 application/config/firebase.json
+# Machine-monitoring ingest key. Track iot.php.sample instead.
+application/config/iot.php
 
 # ── Archives ─────────────────────────────────────────────────────────
 *.zip
