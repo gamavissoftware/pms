@@ -14,16 +14,12 @@
  * floor is worse than an honest blank.
  */
 
-date_default_timezone_set('Asia/Kolkata');
+require_once __DIR__ . '/_common.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
 
-const JUNK_IS = 'M8013EW237N';
-$LABELS = array(
-    'M8013EW237N' => array('VMC-01', 'Machine 01'),
-    'M8017C8246N' => array('VMC-02', 'Machine 02'),
-);
+$LABELS = gv_labels();
 
 /* States that mean "the machine was not cutting". UNAVAILABLE is excluded
    everywhere it would be mistaken for downtime: it means the agent was not
@@ -41,31 +37,7 @@ function out($payload) {
     exit;
 }
 
-/** Decodes character references and drops control characters. Returns '' for
- *  anything the control uses to mean "nothing": UNAVAILABLE, blanks, a bare CR. */
-function clean_text($v) {
-    if ($v === null) { return ''; }
-    $d = preg_replace_callback('/&#(x[0-9a-f]+|[0-9]+);/i', function ($m) {
-        $c = $m[1];
-        $n = (strtolower($c[0]) === 'x') ? hexdec(substr($c, 1)) : (int) $c;
-        return ($n >= 0 && $n <= 0x10FFFF) ? mb_chr($n, 'UTF-8') : '';
-    }, (string) $v);
-    $d = trim(preg_replace('/[\x00-\x1F\x7F-\x9F]+/u', ' ', $d));
-    if ($d === '' || strcasecmp($d, 'UNAVAILABLE') === 0) { return ''; }
-    return $d;
-}
 
-/**
- * A uuid is only an identity if something is left after decoding character
- * references and dropping control characters. One agent reports "&#13;",
- * which still contains the digits 1 and 3 - so it must be decoded, not just
- * pattern-matched, before it can be judged.
- */
-function usable_uuid($uuid) {
-    $d = clean_text($uuid);
-    $d = preg_replace('/\s+/u', '', $d);
-    return preg_match('/[A-Za-z0-9]/', $d) ? $d : '';
-}
 
 /**
  * These Mazak agents publish two sets of most items - a primary and a second
@@ -98,70 +70,14 @@ function latest($cn, $ids, $types) {
     return $out;
 }
 
-/**
- * Part name. These controls publish no part-name item. The nearest thing is
- * PROGRAM_COMMENT - the NC header comment, the "Comment:" box on the Mazak
- * dashboard - and it is empty on both machines, so use parts.json until a
- * programmer writes the name into the header.
- */
-function master() {
-    static $m = null;
-    if ($m !== null) { return $m; }
-    $m = array('programs' => array(), 'machines' => array(), 'shifts' => array(),
-               'downtimeReasons' => array(), 'plant' => array());
-    $f = __DIR__ . '/master.json';
-    if (is_file($f)) {
-        $j = json_decode(file_get_contents($f), true);
-        if (is_array($j)) { $m = array_merge($m, $j); }
-    }
-    return $m;
-}
 
-/** programme -> part name. master.json is the source; parts.json is the older
- *  file and still honoured so an existing edit is not silently ignored. */
-function part_map() {
-    $out = array();
-    foreach (master()['programs'] as $prog => $def) {
-        if (is_array($def) && isset($def['part'])) { $out[$prog] = $def['part']; }
-        elseif (is_string($def)) { $out[$prog] = $def; }
-    }
-    $f = __DIR__ . '/parts.json';
-    if (is_file($f)) {
-        $j = json_decode(file_get_contents($f), true);
-        if (is_array($j) && isset($j['programs']) && is_array($j['programs'])) {
-            foreach ($j['programs'] as $prog => $part) {
-                if (!isset($out[$prog]) || trim((string) $out[$prog]) === '') { $out[$prog] = $part; }
-            }
-        }
-    }
-    return $out;
-}
 
-function prog_def($prog) {
-    $p = master()['programs'];
-    return isset($p[$prog]) && is_array($p[$prog]) ? $p[$prog] : array();
-}
 
-function part_for($programme, $comment, $map) {
-    if ($comment !== '') { return array($comment, 'program comment'); }
-    if ($programme !== '' && isset($map[$programme])) {
-        $m = trim((string) $map[$programme]);
-        if ($m !== '') { return array($m, 'programme mapping'); }
-    }
-    return array(null, null);
-}
 
 /* ------------------------------------------------------------ connect */
 
-define('BASEPATH', TRUE);
-defined('ENVIRONMENT') OR define('ENVIRONMENT', 'production');
-$db = array(); $active_group = 'default'; $query_builder = TRUE;
-require dirname(__DIR__) . '/application/config/database.php';
-$cfg = $db[$active_group];
-$cn = @new mysqli('localhost', $cfg['username'], $cfg['password'], $cfg['database']);
-if ($cn->connect_errno) { fail('database unavailable'); }
-$cn->set_charset('utf8mb4');
-unset($db, $cfg);
+$cn = gv_db();
+if (!$cn) { fail('database unavailable'); }
 
 $now      = new DateTime('now');
 $nowS     = $now->format('Y-m-d H:i:s');
@@ -184,44 +100,18 @@ if (isset($_GET['items'])) {
 
 /* ---------------------------------------------------------- machines */
 
-$rows = array();
-$res = $cn->query("SELECT id, device_uuid, device_name, display_name, serial_number, last_seen_at
-                   FROM iot_machine ORDER BY id");
-while ($r = $res->fetch_assoc()) { $rows[] = $r; }
-
-$groups = array();
-foreach ($rows as $r) {
-    $clean = usable_uuid($r['device_uuid']);
-    $key   = $clean !== '' ? $clean : JUNK_IS;
-    if ($r['serial_number'] !== null && $r['serial_number'] !== '') { $key = $r['serial_number']; }
-    if (!isset($groups[$key])) {
-        $groups[$key] = array('ids' => array(), 'last_seen' => null, 'name' => $r['device_name']);
-    }
-    $groups[$key]['ids'][] = (int) $r['id'];
-    if ($r['last_seen_at'] !== null && $r['last_seen_at'] > $groups[$key]['last_seen']) {
-        $groups[$key]['last_seen'] = $r['last_seen_at'];
-    }
-    if ($r['display_name']) { $groups[$key]['label'] = $r['display_name']; }
-}
-ksort($groups);
+$groups = gv_groups($cn);
 
 $ALLIDS = array();
 foreach ($groups as $g) { $ALLIDS = array_merge($ALLIDS, $g['ids']); }
 $ALLIN = $ALLIDS ? implode(',', $ALLIDS) : '0';
 
-function label_of($key, $g, $LABELS) {
-    if (isset($g['label'])) { return $g['label']; }
-    if (isset($LABELS[$key])) { return $LABELS[$key][0]; }
-    return $g['name'] ? $g['name'] : $key;
-}
+function label_of($key, $g, $LABELS) { return $g['label']; }
 function sub_of($key, $LABELS) {
-    return isset($LABELS[$key]) ? $LABELS[$key][1] : 'Machine';
+    $L = gv_labels();
+    return isset($L[$key]) ? $L[$key][1] : 'Machine';
 }
-/** machine_id -> label, so history rows can name their machine */
-$ID2LABEL = array();
-foreach ($groups as $k => $g) {
-    foreach ($g['ids'] as $id) { $ID2LABEL[$id] = label_of($k, $g, $LABELS); }
-}
+$ID2LABEL = gv_id_labels($cn);
 
 /* ------------------------------------------------- today's state totals */
 
@@ -628,6 +518,25 @@ if ($view === 'reports') {
         $l = isset($ID2LABEL[$r['machine_id']]) ? $ID2LABEL[$r['machine_id']] : '?';
         $perM[$l] = (isset($perM[$l]) ? $perM[$l] : 0) + (int) $r['n'];
     }
+    /* operator entries - the only source of quality */
+    $pr = $cn->query("SELECT COUNT(*) n, COALESCE(SUM(good_qty),0) good,
+                             COALESCE(SUM(reject_qty),0) rej
+                      FROM iot_production WHERE entered_at >= '$sinceS'")->fetch_assoc();
+    $prTot = (int) $pr['good'] + (int) $pr['rej'];
+    $recent = array();
+    $rq = $cn->query("SELECT machine_id, entered_at, shift, program, part, good_qty, reject_qty,
+                             reject_reason, operator
+                      FROM iot_production WHERE entered_at >= '$sinceS'
+                      ORDER BY entered_at DESC LIMIT 25");
+    while ($r = $rq->fetch_assoc()) {
+        $recent[] = array(
+            'machine' => isset($ID2LABEL[$r['machine_id']]) ? $ID2LABEL[$r['machine_id']] : '?',
+            'at' => date('c', strtotime($r['entered_at'])), 'shift' => $r['shift'],
+            'program' => $r['program'], 'part' => $r['part'],
+            'good' => (int) $r['good_qty'], 'reject' => (int) $r['reject_qty'],
+            'rejectReason' => $r['reject_reason'], 'operator' => $r['operator']);
+    }
+
     $batch = $cn->query("SELECT COUNT(*) n, COALESCE(SUM(accepted),0) acc,
                                 COALESCE(SUM(duplicates),0) dup, MIN(received_at) first_b
                          FROM iot_batch_log WHERE received_at >= '$sinceS'")->fetch_assoc();
@@ -638,6 +547,11 @@ if ($view === 'reports') {
         'readingsPerMachine' => $perM,
         'batches' => array('count' => (int) $batch['n'], 'accepted' => (int) $batch['acc'],
                            'duplicates' => (int) $batch['dup']),
+        'production' => array('entries' => (int) $pr['n'], 'good' => (int) $pr['good'],
+                              'reject' => (int) $pr['rej'],
+                              'yield' => $prTot > 0 ? round($pr['good'] * 100 / $prTot, 1) : null,
+                              'recent' => $recent),
+        'exports' => array('utilisation', 'downtime', 'alarms', 'production', 'programmes', 'readings'),
         'available' => array(
             'Machine state and utilisation' => true,
             'Downtime durations'            => true,
@@ -645,8 +559,8 @@ if ($view === 'reports') {
             'Programme and part counter'    => true,
             'Tool change history'           => true,
             'Spindle, feed, load, position' => true,
-            'Downtime reasons'              => false,
-            'Reject / quality counts'       => false,
+            'Downtime reasons'              => true,
+            'Reject / quality counts'       => true,
             'Energy consumption'            => false,
             'Tool life and wear'            => false,
         ),
@@ -677,7 +591,7 @@ if ($view === 'operator') {
 }
 
 if ($view === 'master') {
-    $m = master();
+    $m = gv_master();
     $gaps = array();
 
     foreach ($m['machines'] as $serial => $def) {

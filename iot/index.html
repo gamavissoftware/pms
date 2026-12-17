@@ -822,18 +822,38 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
       notice('warn', 'This page stays empty on purpose',
         'Showing an estimated kWh figure next to real machine data would make every other number on this dashboard harder to trust.');
   }
-  function renderOperator(d) {
-    return notice('stop', 'Not built yet — and it is the most valuable thing left', esc(d.reason)) +
-      card('What it unlocks', 'the missing half of OEE',
-        '<ul style="margin:0;padding-left:18px;line-height:1.9">' +
-        d.unlocks.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>') +
-      card('How it would work', 'a tablet at each machine',
-        '<p class="vs" style="margin:0">When a machine stops for longer than a set threshold, the tablet asks the operator to pick a reason from the list in <b>Master data</b>. ' +
-        'At the end of each job the operator enters pieces good and pieces rejected. That is the whole screen — two questions, a few seconds each.</p>');
-  }
 
   /* ---------------------------------------------------------- reports */
   function renderReports(d) {
+    var DL = {
+      utilisation: ['Machine utilisation', 'One row per machine per day: utilisation %, running, not running, no data'],
+      downtime:    ['Downtime stops', 'Every stop with programme, duration and the reason assigned to it'],
+      alarms:      ['Condition log', 'Every condition raised and cleared, with duration'],
+      programmes:  ['Programmes run', 'Spindle time and run count per NC programme'],
+      production:  ['Operator production', 'Good and reject counts entered at the terminal'],
+      readings:    ['Raw readings', 'Every reading as received. Large - one day at a time']
+    };
+    var dls = (d.exports || []).map(function (t) {
+      var meta = DL[t] || [t, ''];
+      return '<tr><td><b>' + esc(meta[0]) + '</b><div class="sb">' + esc(meta[1]) + '</div></td>' +
+        '<td style="white-space:nowrap">' +
+        [7, 30].map(function (n) {
+          return '<a href="report.php?type=' + t + '&days=' + n + '" style="display:inline-block;' +
+            'padding:7px 12px;margin-right:6px;border:1px solid var(--rule);border-radius:6px;' +
+            'text-decoration:none;font-weight:600">' + n + ' days</a>';
+        }).join('') + '</td></tr>';
+    }).join('');
+
+    var pr = d.production || { entries: 0, good: 0, reject: 0, yield: null, recent: [] };
+    var prRows = (pr.recent || []).map(function (x) {
+      var tot = x.good + x.reject;
+      return [clock(x.at), esc(x.machine), esc(x.shift || ''), '<span class="m">' + esc(x.program || '\u2014') + '</span>',
+              '<b>' + x.good + '</b>',
+              x.reject ? '<span style="color:var(--s-alarm)">' + x.reject + '</span>' : '0',
+              tot ? Math.round(x.good / tot * 100) + '%' : '\u2014',
+              esc(x.rejectReason || ''), '<span class="sb">' + esc(x.operator || '') + '</span>'];
+    });
+
     var yes = [], no = [];
     Object.keys(d.available).forEach(function (k) { (d.available[k] ? yes : no).push(k); });
     var mRows = Object.keys(d.readingsPerMachine).map(function (k) {
@@ -845,6 +865,17 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
         kpi('Batches', num(d.batches.count), d.batches.duplicates + ' duplicates rejected') +
         kpi('Machines', num(Object.keys(d.readingsPerMachine).length), 'Reporting') +
       '</div>' +
+      card('Download', 'CSV, opens in Excel',
+        '<table class="dt"><tbody>' + dls + '</tbody></table>') +
+      card('Operator entries', 'last ' + d.days + ' days',
+        '<div class="g g4" style="margin-bottom:10px">' +
+          kpi('Entries', num(pr.entries), 'Recorded at the terminal') +
+          kpi('Good pieces', num(pr.good), '') +
+          kpi('Rejected', num(pr.reject), '') +
+          kpi('Yield', pr.yield === null ? '\u2014' : pr.yield + '<small>%</small>', pr.yield === null ? 'No entries yet - this is Quality' : 'Good pieces as a share of all pieces') +
+        '</div>' +
+        table(['Time', 'Machine', 'Shift', 'Programme', 'Good', 'Reject', 'Yield', 'Reason', 'By'], prRows,
+              'Nothing entered yet - use the Operator terminal.')) +
       card('Readings per machine', 'last ' + d.days + ' days', table(['Machine', 'Readings'], mRows)) +
       card('What can be reported today', 'honest list',
         '<div class="grid2">' +
@@ -853,8 +884,9 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
           '<div><div class="l" style="color:var(--mut)">Not available</div><div class="v" style="font-weight:400;line-height:1.8;color:var(--mut)">' +
             no.map(function (x) { return '✗ ' + esc(x); }).join('<br>') + '</div></div>' +
         '</div>') +
-      notice('warn', 'Exports are not wired up yet',
-        'Everything above is queryable — scheduled PDF and Excel exports are a build step, not a data problem.');
+      notice('warn', 'These downloads are not behind a login',
+        'Anyone with the link can download them, exactly like the rest of this dashboard. '+
+        'Putting /iot/ behind the PMS login closes that - worth doing before the URL is shared widely.');
   }
 
   /* ------------------------------------------------------ master data */
@@ -910,7 +942,7 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
   var RENDER = {
     an: renderAndon, md: renderDetail, pr: renderProduction, dt: renderDowntime,
     al: renderAlarms, ut: renderUtil, tc: renderTooling, en: renderEnergy,
-    op: renderOperator, rp: renderReports, ms: renderMaster
+    rp: renderReports, ms: renderMaster
   };
 
   function load(vid, force) {
@@ -954,5 +986,267 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
     var on = document.querySelector('.view.on');
     if (on && on.id === 'v-an') { load('an', true); }
   }, 15000);
+})();
+
+/* ------------------------------- operator terminal (the only writer) ---- */
+(function () {
+  var host = function () { return document.getElementById('op-body'); };
+  var state = { authed: false, operator: null, data: null, busy: false, msg: null, tab: 'why' };
+
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function dur(sec) {
+    sec = Math.round(sec || 0);
+    if (sec < 60) return sec + 's';
+    var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    return h > 0 ? h + 'h ' + m + 'm' : m + 'm';
+  }
+  function clock(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function post(action, body) {
+    return fetch('operator.php?action=' + action, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {})
+    }).then(function (r) { return r.json(); });
+  }
+  function get(action, qs) {
+    return fetch('operator.php?action=' + action + (qs || ''), { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json(); });
+  }
+  function flash(kind, text) {
+    state.msg = { kind: kind, text: text };
+    paint();
+    setTimeout(function () { state.msg = null; paint(); }, 4000);
+  }
+
+  var BTN = 'display:inline-block;padding:14px 18px;border-radius:8px;border:1px solid var(--rule);' +
+            'background:#fff;font:inherit;font-weight:600;cursor:pointer;min-width:120px;text-align:center';
+  var BTN_P = BTN + ';background:var(--navy);color:#fff;border-color:var(--navy)';
+
+  /* ------------------------------------------------------- lock screen */
+  function lockScreen() {
+    return '<div class="card" style="margin-top:14px;max-width:520px">' +
+      '<div class="hd"><h3>Operator terminal</h3><span class="r">locked</span></div>' +
+      '<div class="bd">' +
+      '<p class="vs" style="margin-top:0">This is the only screen that writes to the system. ' +
+      'It records why a machine stopped and how many pieces were good or scrapped — the two things no CNC can tell us.</p>' +
+      '<div style="display:grid;gap:12px;max-width:340px">' +
+        '<label class="l">Your name<input id="op-name" type="text" autocomplete="off" ' +
+          'style="width:100%;padding:12px;font:inherit;border:1px solid var(--rule);border-radius:8px" placeholder="e.g. Ashish"></label>' +
+        '<label class="l">PIN<input id="op-pin" type="password" inputmode="numeric" autocomplete="off" ' +
+          'style="width:100%;padding:12px;font:inherit;border:1px solid var(--rule);border-radius:8px" placeholder="••••••"></label>' +
+        '<button id="op-login" style="' + BTN_P + '">Unlock</button>' +
+      '</div></div></div>';
+  }
+
+  /* --------------------------------------------------------- terminal */
+  function tabs() {
+    var t = function (id, label) {
+      return '<button class="op-tab" data-tab="' + id + '" style="' +
+        (state.tab === id ? BTN_P : BTN) + ';min-width:150px">' + label + '</button>';
+    };
+    return '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0">' +
+      t('why', 'Why did it stop?') + t('count', 'Count pieces') + t('log', 'Recent entries') +
+      '<span style="margin-left:auto;align-self:center" class="sb">Signed in as <b>' +
+      esc(state.operator) + '</b> &middot; shift ' + esc(state.data && state.data.shift || '—') +
+      ' &middot; <a href="#" id="op-out">sign out</a></span></div>';
+  }
+
+  function whyTab() {
+    var d = state.data;
+    if (!d || !d.stops.length) {
+      return '<div class="card"><div class="bd"><b>Nothing waiting.</b> ' +
+        '<span class="sb">Every stop longer than ' + Math.round(d.minSeconds / 60) +
+        ' minutes already has a reason.</span></div></div>';
+    }
+    var reasons = Object.keys(d.reasons);
+    return d.stops.map(function (s) {
+      return '<div class="card" style="margin-bottom:12px"><div class="bd">' +
+        '<div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">' +
+          '<b style="font-size:1.1rem">' + esc(s.machine) + '</b>' +
+          '<span class="pill p-off">' + esc(String(s.state).replace(/_/g, ' ').toLowerCase()) + '</span>' +
+          '<b>' + dur(s.seconds) + '</b>' +
+          '<span class="sb">' + clock(s.start) + ' → ' + (s.end ? clock(s.end) : 'still stopped') +
+          (s.program ? ' &middot; ' + esc(s.program) : '') + '</span>' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+          reasons.map(function (c) {
+            return '<button class="op-reason" data-id="' + s.id + '" data-code="' + esc(c) + '" style="' +
+              BTN + ';min-width:0;padding:10px 14px;font-weight:500">' + esc(d.reasons[c]) + '</button>';
+          }).join('') +
+        '</div></div></div>';
+    }).join('');
+  }
+
+  function countTab() {
+    var d = state.data;
+    var opts = (d.machines || []).map(function (m) {
+      return '<option value="' + esc(m.key) + '">' + esc(m.label) + '</option>';
+    }).join('');
+    var rr = (d.reasons ? Object.keys(d.reasons) : []).map(function (c) {
+      return '<option value="' + esc(c) + '">' + esc(d.reasons[c]) + '</option>';
+    }).join('');
+    var inp = 'width:100%;padding:12px;font:inherit;border:1px solid var(--rule);border-radius:8px';
+    return '<div class="card"><div class="hd"><h3>Count pieces</h3><span class="r">end of job, or end of shift</span></div>' +
+      '<div class="bd"><div class="g g2" style="max-width:820px">' +
+        '<label class="l">Machine<select id="pe-machine" style="' + inp + '">' + opts + '</select></label>' +
+        '<label class="l">Programme / part<input id="pe-prog" style="' + inp + '" placeholder="optional"></label>' +
+        '<label class="l">Good pieces<input id="pe-good" type="number" min="0" value="0" style="' + inp + '"></label>' +
+        '<label class="l">Rejected<input id="pe-rej" type="number" min="0" value="0" style="' + inp + '"></label>' +
+        '<label class="l">Reject reason<select id="pe-rr" style="' + inp + '"><option value="">—</option>' + rr + '</select></label>' +
+        '<label class="l">Note<input id="pe-note" style="' + inp + '" placeholder="optional"></label>' +
+      '</div>' +
+      '<div style="margin-top:14px"><button id="pe-save" style="' + BTN_P + '">Save entry</button></div>' +
+      '<p class="vs" style="margin-bottom:0">Rejects are the only source of <b>Quality</b>. Without them OEE cannot be calculated at all.</p>' +
+      '</div></div>';
+  }
+
+  function logTab() {
+    var e = state.entries;
+    if (!e) { return '<div class="card"><div class="bd sb">Loading…</div></div>'; }
+    if (!e.length) {
+      return '<div class="card"><div class="bd"><b>No entries yet.</b> ' +
+        '<span class="sb">Counts recorded here will appear in Production and Reports.</span></div></div>'; }
+    var rows = e.map(function (x) {
+      var tot = x.good + x.reject;
+      return '<tr><td>' + clock(x.at) + '</td><td>' + esc(x.machine) + '</td><td>' + esc(x.shift || '') +
+        '</td><td class="m">' + esc(x.program || '—') + '</td><td><b>' + x.good + '</b></td><td>' +
+        (x.reject ? '<span style="color:var(--s-alarm)">' + x.reject + '</span>' : '0') + '</td><td>' +
+        (tot ? Math.round(x.good / tot * 100) + '%' : '—') + '</td><td>' + esc(x.rejectReason || '') +
+        '</td><td class="sb">' + esc(x.operator || '') + '</td></tr>';
+    }).join('');
+    return '<div class="card"><div class="hd"><h3>Recent entries</h3><span class="r">last 7 days</span></div><div class="bd">' +
+      '<table class="dt"><thead><tr><th>Time</th><th>Machine</th><th>Shift</th><th>Programme</th>' +
+      '<th>Good</th><th>Reject</th><th>Yield</th><th>Reason</th><th>By</th></tr></thead><tbody>' +
+      rows + '</tbody></table></div></div>';
+  }
+
+  function paint() {
+    var h = host();
+    if (!h) return;
+    var msg = state.msg
+      ? '<div class="card" style="margin-top:14px;border-left:4px solid ' +
+        (state.msg.kind === 'ok' ? 'var(--s-run)' : 'var(--s-alarm)') + ';background:' +
+        (state.msg.kind === 'ok' ? 'var(--s-run-b)' : 'var(--s-alarm-b)') +
+        '"><div class="bd">' + esc(state.msg.text) + '</div></div>'
+      : '';
+    if (!state.authed) { h.innerHTML = msg + lockScreen(); wireLock(); return; }
+    var body = state.tab === 'why' ? whyTab() : (state.tab === 'count' ? countTab() : logTab());
+    h.innerHTML = msg + tabs() + body;
+    wireTerminal();
+  }
+
+  function wireLock() {
+    var b = document.getElementById('op-login');
+    if (!b) return;
+    var go = function () {
+      var pin = (document.getElementById('op-pin') || {}).value || '';
+      var name = (document.getElementById('op-name') || {}).value || '';
+      if (!name.trim()) { flash('err', 'Please enter your name first.'); return; }
+      b.disabled = true; b.textContent = 'Checking…';
+      post('login', { pin: pin, operator: name }).then(function (r) {
+        if (!r.ok) { b.disabled = false; b.textContent = 'Unlock'; flash('err', r.error); return; }
+        state.authed = true; state.operator = r.operator;
+        refresh();
+      }).catch(function () { b.disabled = false; b.textContent = 'Unlock'; flash('err', 'Could not reach the server.'); });
+    };
+    b.addEventListener('click', go);
+    var pin = document.getElementById('op-pin');
+    if (pin) pin.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+  }
+
+  function wireTerminal() {
+    document.querySelectorAll('.op-tab').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.tab = b.dataset.tab;
+        if (state.tab === 'log' && !state.entries) { loadEntries(); }
+        paint();
+      });
+    });
+    var out = document.getElementById('op-out');
+    if (out) out.addEventListener('click', function (e) {
+      e.preventDefault();
+      get('logout').then(function () { state.authed = false; state.data = null; state.entries = null; paint(); });
+    });
+
+    document.querySelectorAll('.op-reason').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (state.busy) return;
+        var code = b.dataset.code, id = b.dataset.id;
+        var note = '';
+        if (code === 'OTHER') {
+          note = window.prompt('Briefly, what happened?') || '';
+          if (!note.trim()) { return; }
+        }
+        state.busy = true; b.textContent = 'Saving…';
+        post('reason', { stateId: Number(id), code: code, note: note }).then(function (r) {
+          state.busy = false;
+          if (!r.ok) { flash('err', r.error); refresh(); return; }
+          flash('ok', 'Recorded: ' + r.label);
+          refresh();
+        }).catch(function () { state.busy = false; flash('err', 'Could not reach the server.'); });
+      });
+    });
+
+    var save = document.getElementById('pe-save');
+    if (save) save.addEventListener('click', function () {
+      if (state.busy) return;
+      var v = function (id) { var e = document.getElementById(id); return e ? e.value : ''; };
+      state.busy = true; save.disabled = true; save.textContent = 'Saving…';
+      post('production', {
+        machine: v('pe-machine'), program: v('pe-prog'),
+        good: Number(v('pe-good')) || 0, reject: Number(v('pe-rej')) || 0,
+        rejectReason: v('pe-rr'), note: v('pe-note')
+      }).then(function (r) {
+        state.busy = false; save.disabled = false; save.textContent = 'Save entry';
+        if (!r.ok) { flash('err', r.error); return; }
+        flash('ok', 'Saved — ' + r.good + ' good, ' + r.reject + ' rejected, shift ' + (r.shift || '—'));
+        state.entries = null;
+        ['pe-good', 'pe-rej', 'pe-note'].forEach(function (id) {
+          var e = document.getElementById(id); if (e) e.value = id === 'pe-note' ? '' : '0';
+        });
+      }).catch(function () {
+        state.busy = false; save.disabled = false; save.textContent = 'Save entry';
+        flash('err', 'Could not reach the server.');
+      });
+    });
+  }
+
+  function loadEntries() {
+    get('entries', '&days=7').then(function (r) {
+      state.entries = r.ok ? r.entries : [];
+      if (state.tab === 'log') paint();
+    });
+  }
+
+  function refresh() {
+    get('open-stops', '&min=120&days=3').then(function (r) {
+      if (!r.ok) { state.authed = false; paint(); return; }
+      state.data = r; state.operator = r.operator; state.authed = true;
+      paint();
+    });
+  }
+
+  function open() {
+    if (!host()) return;
+    host().innerHTML = '<div class="card" style="margin-top:14px"><div class="bd sb">Checking…</div></div>';
+    get('status').then(function (r) {
+      if (r.ok && r.authed) { state.authed = true; state.operator = r.operator; refresh(); }
+      else { state.authed = false; paint(); }
+    }).catch(function () { state.authed = false; paint(); });
+  }
+
+  var btn = document.querySelector('.nv[data-v="op"]');
+  if (btn) {
+    btn.addEventListener('click', open);
+    btn.addEventListener('gv:show', open);
+  }
+  if (location.hash === '#op') { open(); }
 })();
 </script></body></html>

@@ -85,3 +85,6 @@ application/config/sap_local.php
 googlecalender/mythical-range-*.json
 **/error_log
 App/
+
+# operator terminal PIN hash - lives outside public_html on the server
+iot/operator-auth.json
