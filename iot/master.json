@@ -1,0 +1,60 @@
+{
+  "_readme": [
+    "MASTER DATA for the machine monitoring dashboard.",
+    "",
+    "These are the things a CNC cannot tell us. Every blank below is a figure",
+    "the dashboard currently shows as 'not available'. Fill them in and the",
+    "matching number appears - nothing else needs to change.",
+    "",
+    "  part            -> the part each NC programme makes. Gives Part name.",
+    "  stdCycleSeconds -> ideal cycle time for one piece. Gives PERFORMANCE.",
+    "  targetPerShift  -> planned pieces per shift. Gives Parts vs target.",
+    "  plannedHoursPerDay -> hours the machine is meant to be available.",
+    "  downtimeReasons -> the list the operator picks from when a machine stops.",
+    "",
+    "Programmes below were found running on the machines. Add more as they appear.",
+    "Leave a value null or empty to mean 'not known yet'."
+  ],
+
+  "plant": {
+    "name": "Shubham Flexible Packaging",
+    "location": "Bay 2, Faridabad",
+    "timezone": "Asia/Kolkata"
+  },
+
+  "shifts": [
+    { "code": "A", "from": "06:00", "to": "14:00" },
+    { "code": "B", "from": "14:00", "to": "22:00" },
+    { "code": "C", "from": "22:00", "to": "06:00" }
+  ],
+
+  "machines": {
+    "M8013EW237N": { "name": "VMC-01", "model": "", "location": "Bay 2", "plannedHoursPerDay": null },
+    "M8017C8246N": { "name": "VMC-02", "model": "", "location": "Bay 2", "plannedHoursPerDay": null }
+  },
+
+  "programs": {
+    "4-10ENMDILL": { "part": "", "stdCycleSeconds": null, "targetPerShift": null },
+    "5-10CHAMP":   { "part": "", "stdCycleSeconds": null, "targetPerShift": null },
+    "10CHAMPER":   { "part": "", "stdCycleSeconds": null, "targetPerShift": null },
+    "CHAMFER":     { "part": "", "stdCycleSeconds": null, "targetPerShift": null },
+    "CHAMFE":      { "part": "", "stdCycleSeconds": null, "targetPerShift": null },
+    "Z0OFFSET":    { "part": "", "stdCycleSeconds": null, "targetPerShift": null },
+    "M11A41477":   { "part": "", "stdCycleSeconds": null, "targetPerShift": null },
+    "8103":        { "part": "", "stdCycleSeconds": null, "targetPerShift": null },
+    "8101":        { "part": "", "stdCycleSeconds": null, "targetPerShift": null }
+  },
+
+  "downtimeReasons": [
+    { "code": "SETUP",     "label": "Setup / job change" },
+    { "code": "TOOLCHG",   "label": "Tool change / tool setting" },
+    { "code": "NOMATL",    "label": "Material not available" },
+    { "code": "NOOP",      "label": "Operator not available" },
+    { "code": "BREAKDOWN", "label": "Breakdown / maintenance" },
+    { "code": "QCHECK",    "label": "Quality check / inspection" },
+    { "code": "PLANNED",   "label": "Planned stop / tea / lunch" },
+    { "code": "POWER",     "label": "Power failure" },
+    { "code": "NOWORK",    "label": "No work scheduled" },
+    { "code": "OTHER",     "label": "Other - note required" }
+  ]
+}
