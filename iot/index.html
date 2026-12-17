@@ -62,6 +62,9 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 /* ---------- cards & grid ---------- */
 .g{display:grid;gap:14px}
 .g4{grid-template-columns:repeat(auto-fit,minmax(168px,1fr))}
+/* the overview KPI row carries seven tiles - it needs to fit one more
+   than g4 does, and g4 is shared by nine other blocks */
+.g7{grid-template-columns:repeat(auto-fit,minmax(148px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}
 .card{background:var(--card);border:1px solid var(--rule);border-radius:9px;box-shadow:var(--sh)}
 .card .hd{display:flex;align-items:center;gap:9px;padding:12px 16px;border-bottom:1px solid var(--rule)}
@@ -194,10 +197,11 @@ text.rl{font-family:Lexend,sans-serif;font-size:8.5px;fill:var(--mut);letter-spa
   <b id="ov-banner-t">Data feed interrupted</b> <span id="ov-banner-d" class="sb"></span>
  </div>
 
- <div class="g g4">
+ <div class="g g7">
   <div class="kpi"><div class="l">Utilisation today</div><div class="v" id="ov-util">&mdash;<small>%</small></div><div class="d" id="ov-util-d">Spindle running vs recorded time</div></div>
   <div class="kpi"><div class="l">Machines running</div><div class="v" id="ov-running">&mdash;</div><div class="d" id="ov-running-d">Right now</div></div>
   <div class="kpi"><div class="l">Running time today</div><div class="v" id="ov-runtime">&mdash;</div><div class="d">Across all machines</div></div>
+  <div class="kpi"><div class="l">Parts finished today</div><div class="v" id="ov-parts">&mdash;</div><div class="d" id="ov-parts-d">From the control's part counter</div></div>
   <div class="kpi"><div class="l">Live alarms</div><div class="v" id="ov-alarms">&mdash;</div><div class="d" id="ov-alarms-d">Unacknowledged conditions</div></div>
   <div class="kpi"><div class="l">Records today</div><div class="v" id="ov-records">&mdash;</div><div class="d" id="ov-records-d">Readings stored</div></div>
   <div class="kpi"><div class="l">Data feed</div><div class="v" id="ov-feed">&mdash;</div><div class="d" id="ov-feed-d">Collector on plant PC</div></div>
@@ -479,6 +483,12 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
     $('ov-util').innerHTML = (p.availability === null ? '—' : p.availability) + '<small>%</small>';
     $('ov-running').textContent = p.running + ' / ' + p.machines;
     $('ov-runtime').textContent = dur(p.runSeconds);
+
+    $('ov-parts').textContent = num(p.partsToday);
+    $('ov-parts-d').textContent = p.partCountersMoving
+      ? "From the control's part counter"
+      : 'Counters have not moved \u2014 see each machine';
+    $('ov-parts-d').style.color = p.partCountersMoving ? '' : '#8a6d1f';
 
     var alarms = d.machines.reduce(function (a, m) { return a + (m.alarms ? m.alarms.length : 0); }, 0);
     $('ov-alarms').textContent = alarms;

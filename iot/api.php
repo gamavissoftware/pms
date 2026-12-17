@@ -310,11 +310,22 @@ $NOT_AVAILABLE = array(
 
 if ($view === 'overview' || $view === 'andon') {
     list($machines, $running, $pRun, $pKnown) = build_machines($cn, $groups, $LABELS, $dayU, $nowU, false);
+
+    /* Parts across the plant. $moving says whether ANY control's counter has
+       ever stepped - if none has, a plant total of 0 means "the counters are
+       not counting", not "nothing was made", and the tile has to say so. */
+    $pParts = 0; $moving = false;
+    foreach ($machines as $m) {
+        if (isset($m['partCounter']['today'])) { $pParts += (int) $m['partCounter']['today']; }
+        if (!empty($m['partCounter']['everChanged'])) { $moving = true; }
+    }
+
     out(array(
         'ok' => true, 'view' => $view, 'now' => date('c'), 'day' => date('Y-m-d'),
         'plant' => array('machines' => count($machines), 'running' => $running,
                          'availability' => $pKnown > 0 ? round($pRun * 100 / $pKnown, 1) : null,
-                         'runSeconds' => (int) $pRun),
+                         'runSeconds' => (int) $pRun,
+                         'partsToday' => $pParts, 'partCountersMoving' => $moving),
         'collector' => collector_health($cn),
         'notAvailable' => $NOT_AVAILABLE,
         'machines' => $machines,
