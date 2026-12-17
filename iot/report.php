@@ -13,7 +13,8 @@ require_once __DIR__ . '/_common.php';
 
 $type = isset($_GET['type']) ? preg_replace('/[^a-z]/', '', strtolower($_GET['type'])) : '';
 $days = max(1, min(92, (int) (isset($_GET['days']) ? $_GET['days'] : 7)));
-$since = date('Y-m-d 00:00:00', strtotime('-' . ($days - 1) . ' days'));
+/* The window starts at plant midnight; the columns are UTC. */
+$since = sql_utc(strtotime('today -' . ($days - 1) . ' days'));
 
 $cn = gv_db();
 if (!$cn) { http_response_code(500); exit('database unavailable'); }
@@ -48,7 +49,7 @@ fwrite($o, "\xEF\xBB\xBF");   /* BOM, so Excel opens UTF-8 correctly */
 
 if ($type === 'utilisation') {
     fputcsv($o, array('Day', 'Machine', 'Utilisation %', 'Running', 'Not running', 'No data', 'Recorded'));
-    $q = $cn->query("SELECT DATE(started_at) d, machine_id, state,
+    $q = $cn->query("SELECT DATE(started_at" . PLANT_SHIFT_SQL . ") d, machine_id, state,
                             SUM(COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW()))) secs
                      FROM iot_state WHERE started_at >= '$since'
                      GROUP BY d, machine_id, state ORDER BY d, machine_id");
@@ -77,8 +78,10 @@ if ($type === 'utilisation') {
                      ORDER BY started_at DESC LIMIT 20000");
     while ($r = $q->fetch_assoc()) {
         fputcsv($o, array(ml($r['machine_id']), $r['state'], clean_text($r['program']),
-                          $r['started_at'], $r['ended_at'], hhmm($r['secs']), (int) $r['secs'],
-                          $r['reason_code'], $r['reason_note'], $r['reason_by'], $r['reason_at']));
+                          plant_ts($r['started_at']), plant_ts($r['ended_at']),
+                          hhmm($r['secs']), (int) $r['secs'],
+                          $r['reason_code'], $r['reason_note'], $r['reason_by'],
+                          plant_ts($r['reason_at'])));
     }
 
 } elseif ($type === 'alarms') {
@@ -106,8 +109,9 @@ if ($type === 'utilisation') {
     usort($rows, function ($x, $y) { return strcmp($y[0]['ts'], $x[0]['ts']); });
     foreach ($rows as $row) {
         list($a, $sev, $end) = $row;
-        $secs = ($end ? strtotime($end) : time()) - strtotime($a['ts']);
-        fputcsv($o, array(ml($a['machine_id']), $a['ts'], $end === null ? 'still active' : $end,
+        $secs = ($end ? ts_utc($end) : time()) - ts_utc($a['ts']);
+        fputcsv($o, array(ml($a['machine_id']), plant_ts($a['ts']),
+                          $end === null ? 'still active' : plant_ts($end),
                           hhmm($secs), (int) $secs, strtoupper($sev), $a['type'],
                           $a['item_name'], $a['native_code']));
     }
@@ -121,7 +125,7 @@ if ($type === 'utilisation') {
     while ($r = $q->fetch_assoc()) {
         $n++;
         $tot = (int) $r['good_qty'] + (int) $r['reject_qty'];
-        fputcsv($o, array($r['entered_at'], $r['shift'], ml($r['machine_id']),
+        fputcsv($o, array(plant_ts($r['entered_at']), $r['shift'], ml($r['machine_id']),
                           $r['program'], $r['part'], (int) $r['good_qty'], (int) $r['reject_qty'],
                           $tot, $tot > 0 ? round($r['good_qty'] * 100 / $tot, 1) : '',
                           $r['reject_reason'], $r['note'], $r['operator']));
@@ -146,8 +150,7 @@ if ($type === 'utilisation') {
 } elseif ($type === 'readings') {
     /* Bounded hard: iot_event is the big table and this host has been flagged
        for database load before. One day at a time, newest first. */
-    $one = date('Y-m-d 00:00:00', strtotime('-0 days'));
-    if ($days > 1) { $one = date('Y-m-d 00:00:00', strtotime('-' . ($days - 1) . ' days')); }
+    $one = sql_utc(strtotime($days > 1 ? 'today -' . ($days - 1) . ' days' : 'today'));
     fputcsv($o, array('Machine', 'Timestamp', 'Category', 'Type', 'Sub type',
                       'Item', 'Component', 'Text value', 'Numeric value'));
     $q = $cn->query("SELECT machine_id, ts, category, type, sub_type, item_name,
@@ -155,7 +158,7 @@ if ($type === 'utilisation') {
                      FROM iot_event WHERE ts >= '$one'
                      ORDER BY ts DESC LIMIT 50000");
     while ($r = $q->fetch_assoc()) {
-        fputcsv($o, array(ml($r['machine_id']), $r['ts'], $r['category'], $r['type'],
+        fputcsv($o, array(ml($r['machine_id']), plant_ts($r['ts']), $r['category'], $r['type'],
                           $r['sub_type'], $r['item_name'], $r['component'],
                           clean_text($r['value_text']), $r['value_num']));
     }

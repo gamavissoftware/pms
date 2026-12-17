@@ -79,11 +79,21 @@ function latest($cn, $ids, $types) {
 $cn = gv_db();
 if (!$cn) { fail('database unavailable'); }
 
-$now      = new DateTime('now');
-$nowS     = $now->format('Y-m-d H:i:s');
-$dayS     = (new DateTime('today'))->format('Y-m-d H:i:s');
+/* Windows are set on the PLANT's clock - the shop floor's day and shift are
+   the ones that matter - and then expressed in whichever clock each column is
+   on. $nowE/$dayE/$sinceE are epochs; $...U are bounds for the UTC columns and
+   $...L for the IST ones. Nothing compares a column against bare date()/time()
+   any more: that put every duration 5h30m out. See the clocks note in
+   _common.php for which column is which. */
+$nowE     = time();
+$dayE     = strtotime('today');
 $days     = max(1, min(31, (int) (isset($_GET['days']) ? $_GET['days'] : 7)));
-$sinceS   = (new DateTime("today -" . ($days - 1) . " days"))->format('Y-m-d H:i:s');
+$sinceE   = strtotime('today -' . ($days - 1) . ' days');
+$sinceDay = date('Y-m-d', $sinceE);
+$nowU     = sql_utc($nowE);
+$dayU     = sql_utc($dayE);
+$sinceU   = sql_utc($sinceE);
+$sinceL   = sql_local($sinceE);
 $view     = isset($_GET['view']) ? preg_replace('/[^a-z]/', '', strtolower($_GET['view'])) : 'overview';
 
 /* -------------------------------------------- commissioning item dump */
@@ -122,8 +132,8 @@ function state_totals($cn, $ids, $fromS, $toS) {
                      WHERE machine_id IN ($in) AND (ended_at IS NULL OR ended_at >= '$fromS')
                      ORDER BY started_at ASC");
     while ($s = $q->fetch_assoc()) {
-        $st = max(strtotime($s['started_at']), strtotime($fromS));
-        $en = $s['ended_at'] === null ? strtotime($toS) : strtotime($s['ended_at']);
+        $st = max(ts_utc($s['started_at']), ts_utc($fromS));
+        $en = $s['ended_at'] === null ? ts_utc($toS) : ts_utc($s['ended_at']);
         if ($en <= $st) { continue; }
         $secs = $en - $st;
         $tot[$s['state']] = (isset($tot[$s['state']]) ? $tot[$s['state']] : 0) + $secs;
@@ -137,7 +147,7 @@ function state_totals($cn, $ids, $fromS, $toS) {
 
 /* ---- shared: the live machine objects the overview and andon both need */
 
-function build_machines($cn, $groups, $LABELS, $dayS, $nowS, $deep) {
+function build_machines($cn, $groups, $LABELS, $dayU, $nowU, $deep) {
     $map = part_map();
     $machines = array(); $running = 0; $pRun = 0; $pKnown = 0;
 
@@ -158,7 +168,7 @@ function build_machines($cn, $groups, $LABELS, $dayS, $nowS, $deep) {
                           AND type='LOAD' AND value_num IS NOT NULL ORDER BY value_num DESC LIMIT 1");
         $load = ($lr = $lq->fetch_assoc()) ? (float) $lr['value_num'] : null;
 
-        list($tot, $tl) = state_totals($cn, $g['ids'], $dayS, $nowS);
+        list($tot, $tl) = state_totals($cn, $g['ids'], $dayU, $nowU);
         $noData = isset($tot[NO_DATA_STATE]) ? $tot[NO_DATA_STATE] : 0;
         $known  = array_sum($tot) - $noData;
         $run    = isset($tot['ACTIVE']) ? $tot['ACTIVE'] : 0;
@@ -169,7 +179,7 @@ function build_machines($cn, $groups, $LABELS, $dayS, $nowS, $deep) {
         $oq = $cn->query("SELECT state, started_at FROM iot_state WHERE machine_id IN ($in)
                           AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1");
         $open = $oq->fetch_assoc();
-        $inStateFor = $open ? max(0, strtotime($nowS) - strtotime($open['started_at'])) : null;
+        $inStateFor = $open ? max(0, ts_utc($nowU) - ts_utc($open['started_at'])) : null;
 
         $alarms = array();
         $aq = $cn->query("SELECT type, value_text, ts, item_name FROM iot_current
@@ -179,14 +189,14 @@ function build_machines($cn, $groups, $LABELS, $dayS, $nowS, $deep) {
                           ORDER BY ts DESC LIMIT 20");
         while ($a = $aq->fetch_assoc()) {
             $alarms[] = array('type' => $a['type'], 'state' => $a['value_text'],
-                              'component' => $a['item_name'], 'ts' => date('c', strtotime($a['ts'])));
+                              'component' => $a['item_name'], 'ts' => date('c', ts_utc($a['ts'])));
         }
 
         $programme = clean_text($val('PROGRAM'));
         $comment   = clean_text($val('PROGRAM_COMMENT'));
         list($partName, $partFrom) = part_for($programme, $comment, $map);
 
-        $seen   = $g['last_seen'] ? strtotime($g['last_seen']) : 0;
+        $seen   = $g['last_seen'] ? ts_local($g['last_seen']) : 0;
         $online = $seen > 0 && (time() - $seen) < 180;
         $exec   = $val('EXECUTION');
         if ($online && $exec === 'ACTIVE') { $running++; }
@@ -223,8 +233,9 @@ function build_machines($cn, $groups, $LABELS, $dayS, $nowS, $deep) {
 function collector_health($cn) {
     $c = $cn->query("SELECT COUNT(*) batches, COALESCE(SUM(accepted),0) accepted,
                             COALESCE(SUM(duplicates),0) duplicates, MAX(received_at) last_batch
-                     FROM iot_batch_log WHERE received_at >= NOW() - INTERVAL 24 HOUR")->fetch_assoc();
-    $lb = $c['last_batch'] ? strtotime($c['last_batch']) : 0;
+                     FROM iot_batch_log
+                     WHERE received_at >= '" . sql_local(time() - 86400) . "'")->fetch_assoc();
+    $lb = $c['last_batch'] ? ts_local($c['last_batch']) : 0;
     return array('online' => $lb > 0 && (time() - $lb) < 180,
                  'lastBatch' => $lb ? date('c', $lb) : null,
                  'batches24h' => (int) $c['batches'], 'records24h' => (int) $c['accepted'],
@@ -243,7 +254,7 @@ $NOT_AVAILABLE = array(
 /* -------------------------------------------------- overview / andon */
 
 if ($view === 'overview' || $view === 'andon') {
-    list($machines, $running, $pRun, $pKnown) = build_machines($cn, $groups, $LABELS, $dayS, $nowS, false);
+    list($machines, $running, $pRun, $pKnown) = build_machines($cn, $groups, $LABELS, $dayU, $nowU, false);
     out(array(
         'ok' => true, 'view' => $view, 'now' => date('c'), 'day' => date('Y-m-d'),
         'plant' => array('machines' => count($machines), 'running' => $running,
@@ -272,8 +283,8 @@ if ($view === 'detail') {
                 'subType' => $r['sub_type'], 'name' => $r['item_name'],
                 'text' => $txt !== '' ? $txt : null,
                 'num' => $r['value_num'] === null ? null : (float) $r['value_num'],
-                'ts' => date('c', strtotime($r['ts'])),
-                'stale' => (time() - strtotime($r['ts'])) > 600,
+                'ts' => date('c', ts_utc($r['ts'])),
+                'stale' => (time() - ts_utc($r['ts'])) > 600,
             );
         }
         $o[] = array('key' => $key, 'label' => label_of($key, $g, $LABELS),
@@ -287,18 +298,41 @@ if ($view === 'detail') {
 
 if ($view === 'utilisation') {
     $o = array();
+    $tEnd = $nowE;
     foreach ($groups as $key => $g) {
         $in = implode(',', $g['ids']);
         $byDay = array();
-        $q = $cn->query("SELECT DATE(started_at) d, state,
-                                SUM(COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW()))) secs
-                         FROM iot_state WHERE machine_id IN ($in) AND started_at >= '$sinceS'
-                         GROUP BY d, state ORDER BY d");
+        /**
+         * Intervals must be SPLIT at midnight, not charged to the day they
+         * began. An overnight stop of 17 hours was being counted whole against
+         * the previous day, which produced 26.7 hours of "no data" inside a
+         * single 24-hour day and dragged VMC-01's figure for 16 Dec down to
+         * 1.2% when the machine had actually cut for most of the time it was
+         * reporting. Fetch the intervals and apportion them by day.
+         */
+        $q = $cn->query("SELECT state, started_at, ended_at FROM iot_state
+                         WHERE machine_id IN ($in)
+                           AND (ended_at IS NULL OR ended_at >= '$sinceU')
+                         ORDER BY started_at ASC");
         while ($r = $q->fetch_assoc()) {
-            $d = $r['d'];
-            if (!isset($byDay[$d])) { $byDay[$d] = array(); }
-            $byDay[$d][$r['state']] = (int) $r['secs'];
+            $st = ts_utc($r['started_at']);
+            $en = $r['ended_at'] === null ? $tEnd : ts_utc($r['ended_at']);
+            if ($en <= $st) { continue; }
+            $cursor = $st;
+            while ($cursor < $en) {
+                $dayKey   = date('Y-m-d', $cursor);
+                $nextMid  = strtotime($dayKey . ' 00:00:00 +1 day');
+                $sliceEnd = min($en, $nextMid);
+                $secs     = $sliceEnd - $cursor;
+                if ($secs > 0 && $dayKey >= $sinceDay) {
+                    if (!isset($byDay[$dayKey])) { $byDay[$dayKey] = array(); }
+                    $byDay[$dayKey][$r['state']] =
+                        (isset($byDay[$dayKey][$r['state']]) ? $byDay[$dayKey][$r['state']] : 0) + $secs;
+                }
+                $cursor = $sliceEnd;
+            }
         }
+        ksort($byDay);
         $series = array();
         foreach ($byDay as $d => $st) {
             $nd = isset($st[NO_DATA_STATE]) ? $st[NO_DATA_STATE] : 0;
@@ -312,7 +346,7 @@ if ($view === 'utilisation') {
     }
     out(array('ok' => true, 'view' => 'utilisation', 'days' => $days,
               'now' => date('c'), 'machines' => $o,
-              'note' => 'An interval is counted on the day it began.'));
+              'note' => 'Intervals that cross midnight are split, so each day holds only the time that actually fell within it.'));
 }
 
 /* ----------------------------------------------------------- downtime */
@@ -323,7 +357,7 @@ if ($view === 'downtime') {
                             COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW())) secs,
                             reason_code, reason_note
                      FROM iot_state
-                     WHERE machine_id IN ($ALLIN) AND started_at >= '$sinceS'
+                     WHERE machine_id IN ($ALLIN) AND started_at >= '$sinceU'
                        AND state <> 'ACTIVE' AND state <> '" . NO_DATA_STATE . "'
                      ORDER BY secs DESC LIMIT 200");
     while ($r = $q->fetch_assoc()) {
@@ -333,8 +367,8 @@ if ($view === 'downtime') {
             'machine' => isset($ID2LABEL[$r['machine_id']]) ? $ID2LABEL[$r['machine_id']] : '?',
             'state' => $r['state'], 'mode' => $r['mode'],
             'program' => clean_text($r['program']) ?: null,
-            'start' => date('c', strtotime($r['started_at'])),
-            'end' => $r['ended_at'] ? date('c', strtotime($r['ended_at'])) : null,
+            'start' => date('c', ts_utc($r['started_at'])),
+            'end' => $r['ended_at'] ? date('c', ts_utc($r['ended_at'])) : null,
             'seconds' => $s,
             'reason' => $r['reason_code'] ? $r['reason_code'] : null,
             'reasonNote' => $r['reason_note'] ? $r['reason_note'] : null,
@@ -357,7 +391,7 @@ if ($view === 'alarms') {
     $raw = array();
     $q = $cn->query("SELECT machine_id, item_id, item_name, type, ts, value_text, native_code
                      FROM iot_event
-                     WHERE machine_id IN ($ALLIN) AND ts >= '$sinceS' AND category='CONDITION'
+                     WHERE machine_id IN ($ALLIN) AND ts >= '$sinceU' AND category='CONDITION'
                      ORDER BY machine_id, item_id, ts ASC LIMIT 20000");
     while ($r = $q->fetch_assoc()) { $raw[] = $r; }
 
@@ -382,13 +416,13 @@ if ($view === 'alarms') {
         } elseif (isset($openK[$k])) {
             $a = $openK[$k];
             $a['end'] = $r['ts'];
-            $a['seconds'] = max(0, strtotime($r['ts']) - strtotime($a['start']));
+            $a['seconds'] = max(0, ts_utc($r['ts']) - ts_utc($a['start']));
             $alarms[] = $a;
             unset($openK[$k]);
         }
     }
     foreach ($openK as $a) {
-        $a['seconds'] = max(0, time() - strtotime($a['start']));
+        $a['seconds'] = max(0, time() - ts_utc($a['start']));
         $alarms[] = $a;
     }
     usort($alarms, function ($x, $y) { return strcmp($y['start'], $x['start']); });
@@ -403,8 +437,8 @@ if ($view === 'alarms') {
     arsort($byType);
     $fmt = array();
     foreach ($alarms as $a) {
-        $a['start'] = date('c', strtotime($a['start']));
-        $a['end'] = $a['end'] ? date('c', strtotime($a['end'])) : null;
+        $a['start'] = date('c', ts_utc($a['start']));
+        $a['end'] = $a['end'] ? date('c', ts_utc($a['end'])) : null;
         $fmt[] = $a;
     }
     out(array('ok' => true, 'view' => 'alarms', 'days' => $days, 'now' => date('c'),
@@ -421,12 +455,12 @@ if ($view === 'production') {
         $in = implode(',', $g['ids']);
         /* primary part counter only - "PartCountAct2" is the second path */
         $q = $cn->query("SELECT ts, value_num, item_name FROM iot_event
-                         WHERE machine_id IN ($in) AND type='PART_COUNT' AND ts >= '$sinceS'
+                         WHERE machine_id IN ($in) AND type='PART_COUNT' AND ts >= '$sinceU'
                            AND value_num IS NOT NULL AND (item_name IS NULL OR item_name NOT LIKE '%2')
                          ORDER BY ts ASC LIMIT 20000");
         $byDay = array(); $prev = null; $resets = 0;
         while ($r = $q->fetch_assoc()) {
-            $d = substr($r['ts'], 0, 10);
+            $d = date('Y-m-d', ts_utc($r['ts']));
             $v = (float) $r['value_num'];
             if (!isset($byDay[$d])) { $byDay[$d] = 0; }
             if ($prev !== null) {
@@ -442,7 +476,7 @@ if ($view === 'production') {
         $progs = array();
         $pq = $cn->query("SELECT program, COUNT(*) n,
                                  SUM(COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW()))) secs
-                          FROM iot_state WHERE machine_id IN ($in) AND started_at >= '$sinceS'
+                          FROM iot_state WHERE machine_id IN ($in) AND started_at >= '$sinceU'
                             AND state='ACTIVE' AND program IS NOT NULL AND program <> ''
                           GROUP BY program ORDER BY secs DESC LIMIT 25");
         $map = part_map();
@@ -471,7 +505,7 @@ if ($view === 'tooling') {
         $in = implode(',', $g['ids']);
         $changes = array(); $byTool = array(); $total = 0;
         $q = $cn->query("SELECT ts, value_text FROM iot_event
-                         WHERE machine_id IN ($in) AND type='TOOL_NUMBER' AND ts >= '$sinceS'
+                         WHERE machine_id IN ($in) AND type='TOOL_NUMBER' AND ts >= '$sinceU'
                            AND (item_name IS NULL OR item_name NOT LIKE '%2')
                          ORDER BY ts ASC LIMIT 20000");
         $prev = null;
@@ -480,7 +514,7 @@ if ($view === 'tooling') {
             if ($t === '' || $t === $prev) { continue; }
             $total++;
             $byTool[$t] = (isset($byTool[$t]) ? $byTool[$t] : 0) + 1;
-            $changes[] = array('ts' => date('c', strtotime($r['ts'])), 'tool' => $t, 'from' => $prev);
+            $changes[] = array('ts' => date('c', ts_utc($r['ts'])), 'tool' => $t, 'from' => $prev);
             $prev = $t;
         }
         arsort($byTool);
@@ -494,7 +528,7 @@ if ($view === 'tooling') {
         while ($r = $cq->fetch_assoc()) {
             $conds[] = array('type' => $r['type'], 'name' => $r['item_name'],
                              'state' => $r['value_text'],
-                             'ts' => date('c', strtotime($r['ts'])));
+                             'ts' => date('c', ts_utc($r['ts'])));
         }
         $o[] = array('key' => $key, 'label' => label_of($key, $g, $LABELS),
                      'currentTool' => clean_text(($c = latest($cn, $g['ids'], array('TOOL_NUMBER'))) && isset($c['TOOL_NUMBER']) ? $c['TOOL_NUMBER']['value_text'] : '') ?: null,
@@ -513,7 +547,7 @@ if ($view === 'reports') {
                         FROM iot_event WHERE machine_id IN ($ALLIN)")->fetch_assoc();
     $perM = array();
     $q = $cn->query("SELECT machine_id, COUNT(*) n FROM iot_event
-                     WHERE machine_id IN ($ALLIN) AND ts >= '$sinceS' GROUP BY machine_id");
+                     WHERE machine_id IN ($ALLIN) AND ts >= '$sinceU' GROUP BY machine_id");
     while ($r = $q->fetch_assoc()) {
         $l = isset($ID2LABEL[$r['machine_id']]) ? $ID2LABEL[$r['machine_id']] : '?';
         $perM[$l] = (isset($perM[$l]) ? $perM[$l] : 0) + (int) $r['n'];
@@ -521,17 +555,17 @@ if ($view === 'reports') {
     /* operator entries - the only source of quality */
     $pr = $cn->query("SELECT COUNT(*) n, COALESCE(SUM(good_qty),0) good,
                              COALESCE(SUM(reject_qty),0) rej
-                      FROM iot_production WHERE entered_at >= '$sinceS'")->fetch_assoc();
+                      FROM iot_production WHERE entered_at >= '$sinceU'")->fetch_assoc();
     $prTot = (int) $pr['good'] + (int) $pr['rej'];
     $recent = array();
     $rq = $cn->query("SELECT machine_id, entered_at, shift, program, part, good_qty, reject_qty,
                              reject_reason, operator
-                      FROM iot_production WHERE entered_at >= '$sinceS'
+                      FROM iot_production WHERE entered_at >= '$sinceU'
                       ORDER BY entered_at DESC LIMIT 25");
     while ($r = $rq->fetch_assoc()) {
         $recent[] = array(
             'machine' => isset($ID2LABEL[$r['machine_id']]) ? $ID2LABEL[$r['machine_id']] : '?',
-            'at' => date('c', strtotime($r['entered_at'])), 'shift' => $r['shift'],
+            'at' => date('c', ts_utc($r['entered_at'])), 'shift' => $r['shift'],
             'program' => $r['program'], 'part' => $r['part'],
             'good' => (int) $r['good_qty'], 'reject' => (int) $r['reject_qty'],
             'rejectReason' => $r['reject_reason'], 'operator' => $r['operator']);
@@ -539,10 +573,10 @@ if ($view === 'reports') {
 
     $batch = $cn->query("SELECT COUNT(*) n, COALESCE(SUM(accepted),0) acc,
                                 COALESCE(SUM(duplicates),0) dup, MIN(received_at) first_b
-                         FROM iot_batch_log WHERE received_at >= '$sinceS'")->fetch_assoc();
+                         FROM iot_batch_log WHERE received_at >= '$sinceL'")->fetch_assoc();
     out(array('ok' => true, 'view' => 'reports', 'days' => $days, 'now' => date('c'),
-        'dataFrom' => $span['first_ts'] ? date('c', strtotime($span['first_ts'])) : null,
-        'dataTo'   => $span['last_ts'] ? date('c', strtotime($span['last_ts'])) : null,
+        'dataFrom' => $span['first_ts'] ? date('c', ts_utc($span['first_ts'])) : null,
+        'dataTo'   => $span['last_ts'] ? date('c', ts_utc($span['last_ts'])) : null,
         'totalReadings' => (int) $span['n'],
         'readingsPerMachine' => $perM,
         'batches' => array('count' => (int) $batch['n'], 'accepted' => (int) $batch['acc'],
@@ -616,7 +650,7 @@ if ($view === 'master') {
     $seen = array();
     $q = $cn->query("SELECT DISTINCT program FROM iot_state
                      WHERE machine_id IN ($ALLIN) AND program IS NOT NULL AND program <> ''
-                       AND started_at >= '$sinceS'");
+                       AND started_at >= '$sinceU'");
     while ($r = $q->fetch_assoc()) {
         $p = clean_text($r['program']);
         if ($p !== '' && !isset($m['programs'][$p])) { $seen[] = $p; }

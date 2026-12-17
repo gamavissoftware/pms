@@ -111,7 +111,7 @@ if (!$cn) { fail('database unavailable', 500); }
 if ($action === 'open-stops') {
     need_auth();
     $days = max(1, min(14, (int) (isset($_GET['days']) ? $_GET['days'] : 3)));
-    $since = date('Y-m-d H:i:s', strtotime("-$days days"));
+    $since = sql_utc(strtotime("-$days days"));   /* iot_state is on UTC */
     $minSecs = max(0, (int) (isset($_GET['min']) ? $_GET['min'] : 120));
 
     $lab = gv_id_labels($cn);
@@ -129,8 +129,8 @@ if ($action === 'open-stops') {
             'id' => (int) $r['id'],
             'machine' => isset($lab[(int) $r['machine_id']]) ? $lab[(int) $r['machine_id']] : '?',
             'state' => $r['state'], 'program' => $r['program'],
-            'start' => date('c', strtotime($r['started_at'])),
-            'end' => $r['ended_at'] ? date('c', strtotime($r['ended_at'])) : null,
+            'start' => date('c', ts_utc($r['started_at'])),
+            'end' => $r['ended_at'] ? date('c', ts_utc($r['ended_at'])) : null,
             'seconds' => (int) $r['secs'],
         );
     }
@@ -207,7 +207,7 @@ if ($action === 'production') {
 if ($action === 'entries') {
     need_auth();
     $days = max(1, min(31, (int) (isset($_GET['days']) ? $_GET['days'] : 7)));
-    $since = date('Y-m-d 00:00:00', strtotime("-" . ($days - 1) . " days"));
+    $since = sql_utc(strtotime('today -' . ($days - 1) . ' days'));
     $lab = gv_id_labels($cn);
     $rows = array();
     $q = $cn->query("SELECT * FROM iot_production WHERE entered_at >= '$since'
@@ -216,7 +216,7 @@ if ($action === 'entries') {
         $rows[] = array(
             'id' => (int) $r['id'],
             'machine' => isset($lab[(int) $r['machine_id']]) ? $lab[(int) $r['machine_id']] : '?',
-            'at' => date('c', strtotime($r['entered_at'])), 'shift' => $r['shift'],
+            'at' => date('c', ts_utc($r['entered_at'])), 'shift' => $r['shift'],
             'program' => $r['program'], 'part' => $r['part'],
             'good' => (int) $r['good_qty'], 'reject' => (int) $r['reject_qty'],
             'rejectReason' => $r['reject_reason'], 'note' => $r['note'],

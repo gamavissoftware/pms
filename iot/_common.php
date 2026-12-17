@@ -10,6 +10,40 @@
 
 date_default_timezone_set('Asia/Kolkata');
 
+/* ------------------------------------------------------------- clocks
+ *
+ * Two writers, two clocks, and nothing in the schema says which is which:
+ *
+ *   UTC   iot_event.ts, iot_state.started_at/ended_at, iot_current.ts
+ *         - the collector forwards the agent's own UTC timestamp and
+ *           Iot_model::ts() stores it with gmdate().
+ *   IST   iot_machine.last_seen_at, iot_batch_log.received_at
+ *         - written by PHP date() in the PMS application, which runs on IST.
+ *   UTC   iot_production.entered_at, iot_state.reason_at and every other
+ *         column set from MySQL NOW() - the database server runs on UTC.
+ *
+ * Reading a UTC column with plain strtotime() under Asia/Kolkata put every
+ * duration 5h30m out: VMC-01 showed as stopped for 5h30m while it was cutting.
+ * Every datetime that crosses this boundary goes through one of these four,
+ * never through bare strtotime()/date() on a column value.
+ *
+ * Day and shift boundaries stay on the plant's clock (IST) - the shop floor's
+ * day is the one that matters - and are converted to UTC only for the query.
+ */
+
+/** A UTC column -> epoch. */
+function ts_utc($s)    { return ($s === null || $s === '') ? null : strtotime($s . ' UTC'); }
+/** An IST column -> epoch. */
+function ts_local($s)  { return ($s === null || $s === '') ? null : strtotime($s); }
+/** epoch -> bound for a UTC column. */
+function sql_utc($e)   { return gmdate('Y-m-d H:i:s', $e); }
+/** epoch -> bound for an IST column. */
+function sql_local($e) { return date('Y-m-d H:i:s', $e); }
+/** A UTC column -> plain plant-clock text, for a CSV cell a person reads. */
+function plant_ts($s)  { $e = ts_utc($s); return $e === null ? '' : date('Y-m-d H:i:s', $e); }
+/** MySQL expression: a UTC datetime column shifted onto the plant's clock. */
+const PLANT_SHIFT_SQL = ' + INTERVAL 330 MINUTE';   /* IST = UTC+5:30, no DST */
+
 /* The agent on machine 1 reports uuid="&#13;". We know which machine that is. */
 const JUNK_IS = 'M8013EW237N';
 
