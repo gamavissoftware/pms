@@ -52,6 +52,46 @@
     }
   },
   "programs": {
+    "1-50CUTTE": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
+    "10-28BOR": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
+    "10CHAMPER": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
+    "11-BORCHAMPER": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
+    "12-10CHAMPE": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
+    "2-10ENDMIL": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
+    "3-12ENDMI": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
+    "4-10END": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
     "4-10ENMDILL": {
       "part": "",
       "stdCycleSeconds": null,
@@ -62,32 +102,22 @@
       "stdCycleSeconds": null,
       "targetPerShift": null
     },
-    "10CHAMPER": {
+    "5-10ENMDILL": {
       "part": "",
       "stdCycleSeconds": null,
       "targetPerShift": null
     },
-    "CHAMFER": {
+    "6-10CHAMPDRILL": {
       "part": "",
       "stdCycleSeconds": null,
       "targetPerShift": null
     },
-    "CHAMFE": {
+    "7-50CUTTER": {
       "part": "",
       "stdCycleSeconds": null,
       "targetPerShift": null
     },
-    "Z0OFFSET": {
-      "part": "",
-      "stdCycleSeconds": null,
-      "targetPerShift": null
-    },
-    "M11A41477": {
-      "part": "",
-      "stdCycleSeconds": null,
-      "targetPerShift": null
-    },
-    "8103": {
+    "8-10CHANMPE": {
       "part": "",
       "stdCycleSeconds": null,
       "targetPerShift": null
@@ -97,12 +127,17 @@
       "stdCycleSeconds": null,
       "targetPerShift": null
     },
-    "1-50CUTTE": {
+    "8103": {
       "part": "",
       "stdCycleSeconds": null,
       "targetPerShift": null
     },
-    "12-10CHAMPE": {
+    "8105": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
+    "9-10CHAM": {
       "part": "",
       "stdCycleSeconds": null,
       "targetPerShift": null
@@ -113,6 +148,26 @@
       "targetPerShift": null
     },
     "CENER": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
+    "CHAMFE": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
+    "CHAMFER": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
+    "M11A41477": {
+      "part": "",
+      "stdCycleSeconds": null,
+      "targetPerShift": null
+    },
+    "Z0OFFSET": {
       "part": "",
       "stdCycleSeconds": null,
       "targetPerShift": null

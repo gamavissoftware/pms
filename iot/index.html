@@ -434,7 +434,17 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
          (m.palletId ? '<span class="sb"> \u00b7 pallet ' + esc(m.palletId) + '</span>' : '') +
        '</div></div>' +
        '<div><div class="l">Controller mode</div><div class="v m">' + txt(m.mode) + '</div></div>' +
-       '<div><div class="l">Part count (control)</div><div class="v m">' + num(m.partCount) + '</div></div>' +
+       '<div><div class="l">Parts finished today</div><div class="v m">' +
+         (m.partCounter && m.partCounter.today !== null
+            ? num(m.partCounter.today)
+            : '<span style="color:var(--mut)">\u2014</span>') +
+         (m.partCounter
+            ? '<span class="sb"> \u00b7 counter ' + num(m.partCount) +
+              (m.partCounter.everChanged
+                 ? ', last moved ' + ago(m.partCounter.changedAt)
+                 : ', has not moved') + '</span>'
+            : '') +
+       '</div></div>' +
        '<div><div class="l">Target</div><div class="v m">' + na() + '</div></div>' +
        '<div><div class="l">Spindle</div><div class="v m">' +
          (m.spindleRpm === null ? '—' : num(m.spindleRpm, 0, ' rpm')) +
@@ -454,6 +464,10 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
        '</div></div>' +
       '</div>' +
 
+      (m.partCounter && m.partCounter.note
+        ? '<div class="bd" style="padding:9px 12px;background:#fffbea;border-top:1px solid #f0e2b0">' +
+          '<span class="sb" style="color:#8a6d1f">Part count \u00b7 ' + esc(m.partCounter.note) + '</span></div>'
+        : '') +
       (alarmBits ? '<div style="margin-top:10px">' + alarmBits + '</div>' : '') +
       '<div class="bd">' + timeline(m.timeline) + '</div></div>';
   }

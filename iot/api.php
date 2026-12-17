@@ -147,6 +147,59 @@ function state_totals($cn, $ids, $fromS, $toS) {
 
 /* ---- shared: the live machine objects the overview and andon both need */
 
+/**
+ * What the control's own part counter is doing.
+ *
+ * PartCountAct is the only counter these Mazaks publish - there is no target
+ * or remaining count - and on a Smooth control it steps at M02/M30, when a
+ * programme ENDS. Short setup cuts that are stopped before the end of the
+ * programme never move it. Both machines have cut for over an hour in bursts
+ * averaging a minute and the counter has not moved once, so the dashboard has
+ * to say "unchanged since", not print a stale number as if it were output.
+ */
+function part_counter($cn, $ids, $dayU) {
+    $in = implode(',', $ids);
+    $q = $cn->query("SELECT ts, value_num FROM iot_event
+                     WHERE machine_id IN ($in) AND type='PART_COUNT'
+                       AND (item_name IS NULL OR item_name NOT LIKE '%2')
+                       AND value_num IS NOT NULL
+                     ORDER BY ts DESC LIMIT 500");
+    $rows = array();
+    while ($r = $q->fetch_assoc()) { $rows[] = $r; }
+    if (!$rows) {
+        return array('value' => null, 'changedAt' => null, 'everChanged' => false,
+                     'today' => null, 'note' => 'The control has not reported a part count.');
+    }
+    $cur = (float) $rows[0]['value_num'];
+
+    /* walk back while the value is unchanged - the last row that still holds
+       the current value is when the counter arrived at it */
+    $heldSince = $rows[0]['ts']; $changed = false;
+    foreach ($rows as $r) {
+        if ((float) $r['value_num'] == $cur) { $heldSince = $r['ts']; }
+        else { $changed = true; break; }
+    }
+
+    /* parts finished today = how much the counter climbed since midnight */
+    $today = 0; $prev = null;
+    for ($i = count($rows) - 1; $i >= 0; $i--) {
+        $v = (float) $rows[$i]['value_num'];
+        if ($rows[$i]['ts'] >= $dayU && $prev !== null) {
+            $today += ($v >= $prev) ? ($v - $prev) : $v;   /* a drop is a reset */
+        }
+        $prev = $v;
+    }
+
+    $note = null;
+    if (!$changed) {
+        $note = 'The counter has stood at ' . (int) $cur . ' for the whole record. '
+              . 'It steps when a programme reaches its end (M30); cuts stopped part-way '
+              . 'through do not move it.';
+    }
+    return array('value' => $cur, 'changedAt' => date('c', ts_utc($heldSince)),
+                 'everChanged' => $changed, 'today' => (int) $today, 'note' => $note);
+}
+
 function build_machines($cn, $groups, $LABELS, $dayU, $nowU, $deep) {
     $map = part_map();
     $machines = array(); $running = 0; $pRun = 0; $pKnown = 0;
@@ -196,6 +249,7 @@ function build_machines($cn, $groups, $LABELS, $dayU, $nowU, $deep) {
         $comment   = clean_text($val('PROGRAM_COMMENT'));
         list($partName, $partFrom) = part_for($programme, $comment, $map);
 
+        $pc     = part_counter($cn, $g['ids'], $dayU);
         $seen   = $g['last_seen'] ? ts_local($g['last_seen']) : 0;
         $online = $seen > 0 && (time() - $seen) < 180;
         $exec   = $val('EXECUTION');
@@ -214,6 +268,7 @@ function build_machines($cn, $groups, $LABELS, $dayU, $nowU, $deep) {
             'palletId' => clean_text($val('PALLET_ID')) ?: null,
             'line' => $val('LINE'),
             'partCount' => $val('PART_COUNT', 'value_num'),
+            'partCounter' => $pc,
             'tool' => $val('TOOL_NUMBER'),
             'spindleRpm' => $val('ROTARY_VELOCITY', 'value_num'),
             'spindleOvr' => $val('ROTARY_VELOCITY_OVERRIDE', 'value_num'),

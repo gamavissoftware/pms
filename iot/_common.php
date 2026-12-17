@@ -181,12 +181,22 @@ function part_map() {
     return $out;
 }
 
+/**
+ * The part a programme makes.
+ *
+ * The MASTER WINS. It used to be the other way round and that was wrong: a
+ * programme comment is whatever the programmer happened to type, and VMC-02's
+ * reads "TOOL OFFSET PRG." - a tool-setting routine, not a part - which the
+ * overview then displayed under "Part". The master is the deliberate answer
+ * the plant filled in, so it outranks the control. The comment stays as a
+ * fallback for programmes the master does not cover yet, labelled as such.
+ */
 function part_for($programme, $comment, $map) {
-    if ($comment !== '') { return array($comment, 'program comment'); }
     if ($programme !== '' && isset($map[$programme])) {
         $m = trim((string) $map[$programme]);
-        if ($m !== '') { return array($m, 'programme mapping'); }
+        if ($m !== '') { return array($m, 'master'); }
     }
+    if ($comment !== '') { return array($comment, 'program comment'); }
     return array(null, null);
 }
 
