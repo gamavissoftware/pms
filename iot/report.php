@@ -86,9 +86,9 @@ if ($type === 'utilisation') {
 
 } elseif ($type === 'alarms') {
     fputcsv($o, array('Machine', 'Raised', 'Cleared', 'Duration', 'Seconds',
-                      'Severity', 'Subsystem', 'Channel', 'Native code'));
+                      'Severity', 'Alarm text', 'Subsystem', 'Channel', 'Native code'));
     $raw = array();
-    $q = $cn->query("SELECT machine_id, item_id, item_name, type, ts, value_text, native_code
+    $q = $cn->query("SELECT machine_id, item_id, item_name, type, ts, value_text, native_code, message
                      FROM iot_event WHERE ts >= '$since' AND category='CONDITION'
                      ORDER BY machine_id, item_id, ts ASC LIMIT 50000");
     while ($r = $q->fetch_assoc()) { $raw[] = $r; }
@@ -112,7 +112,8 @@ if ($type === 'utilisation') {
         $secs = ($end ? ts_utc($end) : time()) - ts_utc($a['ts']);
         fputcsv($o, array(ml($a['machine_id']), plant_ts($a['ts']),
                           $end === null ? 'still active' : plant_ts($end),
-                          hhmm($secs), (int) $secs, strtoupper($sev), $a['type'],
+                          hhmm($secs), (int) $secs, strtoupper($sev),
+                          clean_text($a['message']), $a['type'],
                           $a['item_name'], $a['native_code']));
     }
 

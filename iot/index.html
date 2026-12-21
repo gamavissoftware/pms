@@ -751,6 +751,9 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
       var col = sev.indexOf('FAULT') >= 0 ? 'p-alarm' : 'p-idle';
       return [esc(a.machine),
               '<span class="pill ' + col + '">' + esc(sev) + '</span>',
+              /* The control's own wording when we have it. The subsystem and
+                 channel are what we fall back to, and they say far less. */
+              (a.text ? '<b>' + esc(a.text) + '</b>' : '<span style="color:var(--mut)">\u2014</span>'),
               '<span class="m">' + esc(a.type.replace(/_/g, ' ')) + '</span>',
               '<span class="sb">' + esc(a.component || '') + '</span>',
               esc(a.code || '—'),
@@ -773,7 +776,7 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
       '</div>' +
       card('By subsystem', 'ranked', table(['Subsystem', 'Count', ''], typeRows)) +
       card('Condition log', 'most recent first',
-           table(['Machine', 'Severity', 'Subsystem', 'Channel', 'Code', 'Raised', 'Cleared', 'Duration'], rows)) +
+           table(['Machine', 'Severity', 'Alarm text', 'Subsystem', 'Channel', 'Code', 'Raised', 'Cleared', 'Duration'], rows)) +
       notice('warn', 'These are MTConnect conditions, not Mazak alarm numbers', esc(d.note));
   }
 

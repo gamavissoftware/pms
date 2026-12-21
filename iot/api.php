@@ -475,7 +475,7 @@ if ($view === 'alarms') {
     /* Condition rows are state changes per item. Walk them in order and pair
        a non-Normal state with the next Normal/Unavailable that clears it. */
     $raw = array();
-    $q = $cn->query("SELECT machine_id, item_id, item_name, type, ts, value_text, native_code
+    $q = $cn->query("SELECT machine_id, item_id, item_name, type, ts, value_text, native_code, message
                      FROM iot_event
                      WHERE machine_id IN ($ALLIN) AND ts >= '$sinceU' AND category='CONDITION'
                      ORDER BY machine_id, item_id, ts ASC LIMIT 20000");
@@ -496,6 +496,9 @@ if ($view === 'alarms') {
                     'machine' => isset($ID2LABEL[$r['machine_id']]) ? $ID2LABEL[$r['machine_id']] : '?',
                     'type' => $r['type'], 'component' => $r['item_name'],
                     'state' => $state, 'code' => $r['native_code'],
+                    /* the control's own wording - only the raising event carries it,
+                       the Normal that clears it has nothing to say */
+                    'text' => clean_text($r['message']) ?: null,
                     'start' => $r['ts'], 'end' => null,
                 );
             }
