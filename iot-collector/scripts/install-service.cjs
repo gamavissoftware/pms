@@ -55,7 +55,12 @@ svc.on('install', () => {
 });
 svc.on('start', () => {
   console.log('Service started.');
-  console.log('Check it in services.msc as "Gamavis Machine Data Collector".');
+  console.log('');
+  console.log('Windows knows it by TWO different names, which trips people up:');
+  console.log('  service name  gamavismachinedatacollector.exe   <- use this with sc');
+  console.log('  display name  Gamavis Machine Data Collector    <- shown in services.msc');
+  console.log('');
+  console.log('To check it:   sc query gamavismachinedatacollector.exe');
   console.log(`Logs: ${path.join(root, 'logs')}`);
 });
 svc.on('alreadyinstalled', () => {
@@ -63,8 +68,8 @@ svc.on('alreadyinstalled', () => {
   console.log('If "net start" is failing with System error 2, the registration is stale -');
   console.log('its wrapper lives in dist\\daemon and an update that replaced dist removed it.');
   console.log('Remove the registration and run this again:');
-  console.log('    sc stop gamavismachinedatacollector');
-  console.log('    sc delete gamavismachinedatacollector');
+  console.log('    sc stop gamavismachinedatacollector.exe');
+  console.log('    sc delete gamavismachinedatacollector.exe');
 });
 svc.on('error', (e) => console.error('Service error:', e));
 
