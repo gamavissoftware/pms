@@ -500,9 +500,16 @@ svg{display:block;overflow:visible}
   function vDowntime(dt) {
     var iv = dt.intervals.filter(function (r) {
       return S.machine === 'ALL' || r.machine === S.machine; });
-    var byState = {};
-    iv.forEach(function (r) { byState[r.state] = (byState[r.state] || 0) + r.seconds; });
-    var total = Object.keys(byState).reduce(function (a, k) { return a + byState[k]; }, 0);
+    /* Aggregates come from the API, which sums every stop. dt.intervals is
+       only the 200 longest, so totalling it under-reports as soon as there
+       are more stops than the cap - and there usually are. */
+    var agg = S.machine === 'ALL'
+      ? { byState: dt.byState, perDay: dt.perDay, totalStops: dt.totalStops,
+          totalSeconds: dt.totalSeconds, unassignedSeconds: dt.unassignedSeconds }
+      : ((dt.byMachine || {})[S.machine] ||
+         { byState: {}, perDay: [], totalStops: 0, totalSeconds: 0, unassignedSeconds: 0 });
+    var byState = agg.byState || {};
+    var total = agg.totalSeconds || 0;
 
     var stateRows = Object.keys(byState).sort(function (a, b) { return byState[b] - byState[a]; })
       .map(function (k) { return { key: k, label: k.replace(/_/g, ' '), value: byState[k],
@@ -510,6 +517,9 @@ svg{display:block;overflow:visible}
 
     var reasons = {};
     iv.forEach(function (r) { var k = r.reason || 'UNASSIGNED'; reasons[k] = (reasons[k] || 0) + r.seconds; });
+    /* Unassigned is known in full; named reasons are only as complete as the
+       visible rows, which is exact while nothing is classified yet. */
+    reasons.UNASSIGNED = agg.unassignedSeconds || 0;
     var reasonRows = Object.keys(reasons).sort(function (a, b) { return reasons[b] - reasons[a]; })
       .map(function (k, i) { return { key: k, label: k === 'UNASSIGNED' ? 'Not yet classified' : k,
         value: reasons[k], text: hms(reasons[k]), color: k === 'UNASSIGNED' ? '#55637a' : SERIES[i % SERIES.length] }; });
@@ -525,19 +535,29 @@ svg{display:block;overflow:visible}
     }).join('') || '<tr><td colspan="6" class="empty">No stops match</td></tr>';
 
     return '<div class="grid c4" style="margin-bottom:14px">' +
-        card('Total downtime', S.days === 1 ? 'today' : 'last ' + S.days + ' days', '<div class="kv b">' + hms(total) + '</div><div class="kd">' + iv.length + ' separate stops</div>') +
+        card('Total downtime', S.days === 1 ? 'today' : 'last ' + S.days + ' days',
+             '<div class="kv b">' + hms(total) + '</div><div class="kd">' + agg.totalStops + ' separate stops</div>') +
         card('Longest stop', 'in this range', '<div class="kv w">' + (iv.length ? dur(Math.max.apply(null, iv.map(function (r) { return r.seconds; }))) : '\u2014') + '</div>') +
         card('Median stop', 'typical length', '<div class="kv">' + (iv.length ? dur(iv.map(function(r){return r.seconds;}).sort(function(a,b){return a-b;})[Math.floor(iv.length/2)]) : '\u2014') + '</div>') +
         card('Explained', 'with a reason', '<div class="kv ' + (reasons.UNASSIGNED === total ? 'b' : 'g') + '">' +
           (total ? Math.round((total - (reasons.UNASSIGNED || 0)) / total * 100) : 0) + '<small>%</small></div>' +
           '<div class="kd">the rest needs the operator terminal</div>') +
       '</div>' +
+      ((agg.perDay || []).length > 1
+        ? card('Downtime by day', 'hours lost per day',
+            lineChart(agg.perDay.map(function (x) { return dayLabel(x.day); }),
+              [{ name: 'hours stopped', data: agg.perDay.map(function (x) {
+                   return Math.round(x.seconds / 360) / 10; }) }],
+              { unit: 'h', max: Math.max(1, Math.ceil(Math.max.apply(null,
+                  agg.perDay.map(function (x) { return x.seconds / 3600; })))) }))
+        : '') +
       '<div class="grid c2" style="margin-bottom:14px">' +
         card('By machine state', 'click to filter the list below', hbars(stateRows, { click: true, empty: 'No stops' })) +
         card('By reason', 'click to filter the list below', hbars(reasonRows, { click: true, empty: 'No stops' })) +
       '</div>' +
       card('Every stop' + (S.sel ? ' \u00b7 filtered by ' + esc(S.sel) : ''),
-           shown.length + ' stops, longest first' + (S.sel ? ' \u00b7 click the bar again to clear' : ''),
+           shown.length + ' of ' + agg.totalStops + ' stops, longest first' +
+             (S.sel ? ' \u00b7 click the bar again to clear' : ''),
         '<div class="scroll"><table><thead><tr><th>Machine</th><th>State</th><th>Programme</th><th>From</th><th>Duration</th><th>Reason</th></tr></thead><tbody>' + rows + '</tbody></table></div>');
   }
 

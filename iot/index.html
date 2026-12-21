@@ -103,6 +103,11 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 .apq .r span.n{width:78px;color:var(--mut)}
 .apq .r b{width:38px;text-align:right;font-family:"IBM Plex Mono",monospace}
 .bar{flex:1;height:7px;background:var(--ring-bg);border-radius:4px;overflow:hidden}
+.mt{color:var(--mut);font-size:13px;padding:18px 2px;text-align:center}
+.lgd{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:12px;color:var(--ink2)}
+.lgd span{display:inline-flex;align-items:center;gap:6px}
+.lgd i{width:10px;height:10px;border-radius:3px;display:inline-block}
+svg rect,svg circle{transition:opacity .12s}svg rect:hover,svg circle:hover{opacity:.78}
 .bar span{display:block;border-radius:4px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--rule)}
 .grid2>div{background:var(--card);padding:10px 16px}
@@ -339,8 +344,8 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
   };
   var BAR = {
     ACTIVE: 'var(--s-run)', READY: 'var(--s-idle)', INTERRUPTED: 'var(--s-alarm)',
-    STOPPED: 'var(--s-off)', PROGRAM_STOPPED: 'var(--s-off)', OPTIONAL_STOP: 'var(--s-off)',
-    UNAVAILABLE: 'var(--ring-bg)'
+    STOPPED: 'var(--s-off)', PROGRAM_STOPPED: '#C0623A', OPTIONAL_STOP: '#5A6B75',
+    FEED_HOLD: 'var(--s-setup)', UNAVAILABLE: 'var(--ring-bg)'
   };
 
   function esc(s) {
@@ -360,7 +365,12 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
   }
   function dur(sec) {
     if (!sec && sec !== 0) return '—';
-    var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    sec = Math.round(sec);
+    /* A 29-second run is not "0m". Most CNC states are short. */
+    if (sec < 60) return sec + 's';
+    /* Rounding the remainder on its own can yield 60, which printed as
+       "8h 60m". Round to whole minutes first, then split. */
+    var mins = Math.round(sec / 60), h = Math.floor(mins / 60), m = mins % 60;
     return h > 0 ? h + 'h ' + m + 'm' : m + 'm';
   }
   function ago(iso) {
@@ -558,7 +568,9 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
     if (sec === null || sec === undefined) return '—';
     sec = Math.round(sec);
     if (sec < 60) return sec + 's';
-    var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    /* Rounding the remainder on its own can yield 60, which printed as
+       "8h 60m". Round to whole minutes first, then split. */
+    var mins = Math.round(sec / 60), h = Math.floor(mins / 60), m = mins % 60;
     return h > 0 ? h + 'h ' + m + 'm' : m + 'm';
   }
   function ago(iso) {
@@ -613,6 +625,145 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
     return '<div class="bar" style="min-width:90px"><span style="width:' + p + '%;height:7px;background:' +
            (colour || 'var(--navy)') + '"></span></div>';
   }
+  /* ------------------------------------------------------------ charts
+     Hand-built SVG, so the page asks nothing of a CDN: the plant network
+     may not reach one, and a dashboard that renders blank on the shop
+     floor is worse than a plain table. Hovers use the SVG <title>
+     element rather than JS listeners, so they survive every re-render. */
+  var C_GRID = 'var(--rule)', C_TXT = 'var(--mut)';
+  var C_SERIES = ['var(--s-run)', 'var(--navy)', 'var(--s-setup)', 'var(--bronze)', 'var(--s-alarm)'];
+
+  function legend(items) {
+    return '<div class="lgd">' + items.map(function (i) {
+      return '<span><i style="background:' + i.color + '"></i>' + esc(i.name) + '</span>';
+    }).join('') + '</div>';
+  }
+
+  /* Multi-series line, area filled under the first. */
+  function chartLine(labels, series, unit) {
+    var W = 1240, H = 300, pl = 52, pr = 46, pt = 16, pb = 34;
+    var iw = W - pl - pr, ih = H - pt - pb, n = labels.length;
+    if (!n) return '<div class="mt">No data in this range.</div>';
+    var X = function (i) { return pl + (n === 1 ? iw / 2 : iw * i / (n - 1)); };
+    var Y = function (v) { return pt + ih - ih * Math.max(0, Math.min(100, v)) / 100; };
+    var g = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block" role="img">';
+    [0, 25, 50, 75, 100].forEach(function (v) {
+      var y = Y(v);
+      g += '<line x1="' + pl + '" y1="' + y + '" x2="' + (W - pr) + '" y2="' + y + '" stroke="' + C_GRID + '"/>' +
+           '<text x="' + (pl - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="' + C_TXT + '" font-size="11">' +
+           v + (unit || '') + '</text>';
+    });
+    series.forEach(function (sr, si) {
+      var col = C_SERIES[si % C_SERIES.length], pts = [];
+      sr.data.forEach(function (v, i) { if (v !== null && v !== undefined) pts.push(X(i) + ',' + Y(v)); });
+      if (!pts.length) return;
+      if (si === 0) g += '<path d="M' + X(0) + ',' + (pt + ih) + ' L' + pts.join(' L') + ' L' +
+                         X(n - 1) + ',' + (pt + ih) + ' Z" fill="' + col + '" opacity=".10"/>';
+      g += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + col +
+           '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>';
+      sr.data.forEach(function (v, i) {
+        if (v === null || v === undefined) return;
+        g += '<circle cx="' + X(i) + '" cy="' + Y(v) + '" r="4" fill="#fff" stroke="' + col + '" stroke-width="2.4">' +
+             '<title>' + esc(labels[i] + ' \u00b7 ' + sr.name + ': ' + v + (unit || '')) + '</title></circle>';
+      });
+    });
+    labels.forEach(function (l, i) {
+      if (n > 14 && i % Math.ceil(n / 10) !== 0) return;
+      g += '<text x="' + X(i) + '" y="' + (H - 9) + '" text-anchor="middle" fill="' + C_TXT + '" font-size="11">' +
+           esc(l) + '</text>';
+    });
+    g += '</svg>';
+    return g + legend(series.map(function (sr, si) {
+      return { name: sr.name, color: C_SERIES[si % C_SERIES.length] }; }));
+  }
+
+  /* One bar per day, segments per machine state. */
+  function chartStacked(series, keyOrder) {
+    var W = 1240, H = 300, pl = 52, pr = 46, pt = 16, pb = 34;
+    var iw = W - pl - pr, ih = H - pt - pb, n = series.length;
+    if (!n) return '<div class="mt">No data in this range.</div>';
+    var maxT = 0;
+    series.forEach(function (d) {
+      var t = 0, k; for (k in (d.states || {})) t += d.states[k]; if (t > maxT) maxT = t; });
+    if (!maxT) return '<div class="mt">No recorded time in this range.</div>';
+    var bw = Math.min(64, iw / n * 0.62);
+    var g = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block" role="img">';
+    [0, .25, .5, .75, 1].forEach(function (f) {
+      var y = pt + ih - ih * f;
+      g += '<line x1="' + pl + '" y1="' + y + '" x2="' + (W - pr) + '" y2="' + y + '" stroke="' + C_GRID + '"/>' +
+           '<text x="' + (pl - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="' + C_TXT + '" font-size="11">' +
+           Math.round(maxT * f / 3600) + 'h</text>';
+    });
+    var used = {};
+    series.forEach(function (d, i) {
+      var x = pl + iw * (i + .5) / n - bw / 2, y = pt + ih;
+      keyOrder.forEach(function (k) {
+        var v = (d.states || {})[k]; if (!v) return;
+        used[k] = 1;
+        var h = ih * v / maxT; y -= h;
+        g += '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + Math.max(1, h) +
+             '" fill="' + (STATE_COLOUR[k] || 'var(--s-off)') + '">' +
+             '<title>' + esc(dayLabel(d.day) + ' \u00b7 ' + stateWord(k) + ': ' + dur(v)) + '</title></rect>';
+      });
+      if (n <= 16 || i % Math.ceil(n / 10) === 0)
+        g += '<text x="' + (x + bw / 2) + '" y="' + (H - 9) + '" text-anchor="middle" fill="' + C_TXT +
+             '" font-size="11">' + esc(dayLabel(d.day)) + '</text>';
+    });
+    g += '</svg>';
+    return g + legend(keyOrder.filter(function (k) { return used[k]; }).map(function (k) {
+      return { name: stateWord(k), color: STATE_COLOUR[k] || 'var(--s-off)' }; }));
+  }
+
+  /* Plain vertical bars with the value printed on top. */
+  function chartBars(labels, values, colour, unit) {
+    var W = 1240, H = 280, pl = 52, pr = 46, pt = 20, pb = 34;
+    var iw = W - pl - pr, ih = H - pt - pb, n = labels.length;
+    if (!n) return '<div class="mt">No data in this range.</div>';
+    var max = Math.max.apply(null, values.concat([1]));
+    var bw = Math.min(62, iw / n * 0.60);
+    var g = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block" role="img">';
+    [0, .5, 1].forEach(function (f) {
+      var y = pt + ih - ih * f;
+      g += '<line x1="' + pl + '" y1="' + y + '" x2="' + (W - pr) + '" y2="' + y + '" stroke="' + C_GRID + '"/>' +
+           '<text x="' + (pl - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="' + C_TXT + '" font-size="11">' +
+           Math.round(max * f) + '</text>';
+    });
+    values.forEach(function (v, i) {
+      var h = ih * v / max, x = pl + iw * (i + .5) / n - bw / 2, y = pt + ih - h;
+      g += '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + Math.max(v ? 2 : 0, h) +
+           '" rx="3" fill="' + colour + '"><title>' + esc(labels[i] + ': ' + v + (unit || '')) + '</title></rect>';
+      if (v) g += '<text x="' + (x + bw / 2) + '" y="' + (y - 5) + '" text-anchor="middle" fill="var(--ink2)"' +
+                  ' font-size="11" font-weight="700">' + v + '</text>';
+      if (n <= 16 || i % Math.ceil(n / 10) === 0)
+        g += '<text x="' + (x + bw / 2) + '" y="' + (H - 9) + '" text-anchor="middle" fill="' + C_TXT +
+             '" font-size="11">' + esc(labels[i]) + '</text>';
+    });
+    return g + '</svg>';
+  }
+
+  /* Count rows per day from any list carrying an ISO start.
+     The API already renders every timestamp in plant time with its offset
+     attached, so the day is the first 10 characters. Going through
+     new Date() instead would re-bucket those instants into whatever zone
+     the viewing browser happens to be in, and a 23:40 stop would land on
+     the wrong day for anyone outside IST. Both ends stay as strings. */
+  function perDay(list, days, pick, nowIso) {
+    var out = [], idx = {}, i;
+    var base = new Date((nowIso || '').slice(0, 10) + 'T12:00:00Z');
+    if (isNaN(base)) base = new Date();
+    for (i = days - 1; i >= 0; i--) {
+      var x = new Date(base.getTime() - i * 86400000);
+      var key = x.toISOString().slice(0, 10);
+      idx[key] = out.length; out.push({ day: key, n: 0 });
+    }
+    (list || []).forEach(function (r) {
+      var t = pick(r); if (!t) return;
+      var key = String(t).slice(0, 10);
+      if (idx[key] !== undefined) out[idx[key]].n++;
+    });
+    return out;
+  }
+
   function notice(kind, title, body) {
     var c = kind === 'stop' ? 'var(--s-alarm)' : 'var(--s-idle)';
     var b = kind === 'stop' ? 'var(--s-alarm-b)' : 'var(--s-idle-b)';
@@ -621,8 +772,8 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
   }
   var STATE_COLOUR = {
     ACTIVE: 'var(--s-run)', READY: 'var(--s-idle)', INTERRUPTED: 'var(--s-alarm)',
-    STOPPED: 'var(--s-off)', PROGRAM_STOPPED: 'var(--s-off)', OPTIONAL_STOP: 'var(--s-off)',
-    UNAVAILABLE: 'var(--ring-bg)'
+    STOPPED: 'var(--s-off)', PROGRAM_STOPPED: '#C0623A', OPTIONAL_STOP: '#5A6B75',
+    FEED_HOLD: 'var(--s-setup)', UNAVAILABLE: 'var(--ring-bg)'
   };
   function stateWord(s) { return String(s || '').replace(/_/g, ' ').toLowerCase(); }
 
@@ -696,7 +847,10 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
                 p.part ? esc(p.part) : na(),
                 num(p.runs), dur(p.seconds)];
       });
-      return card(m.label + ' — parts counted', 'last ' + d.days + ' days',
+      return card(m.label + ' — parts per day', 'from the control\'s own counter',
+          chartBars(m.series.map(function (x) { return dayLabel(x.day); }),
+                    m.series.map(function (x) { return x.parts; }), 'var(--s-run)', ' parts')) +
+        card(m.label + ' — parts counted', 'last ' + d.days + ' days',
           '<div class="g g4" style="margin-bottom:10px">' +
             kpi('Counter now', num(m.counterNow), 'As the control reports it') +
             kpi('Counter resets', num(m.resets), 'Detected in this period') +
@@ -731,15 +885,32 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
               '<b>' + dur(i.seconds) + '</b>',
               i.reason ? esc(i.reason) : '<span style="color:var(--s-alarm)">unassigned</span>'];
     });
+    /* Totals come from the API's own aggregate over every stop. The table
+       below shows only the 200 longest, so counting the visible rows would
+       under-report the plant - it did, by nine hours over a week. */
+    var stops = d.totalStops === undefined ? d.intervals.length : d.totalStops;
+    var assigned = d.totalSeconds ? Math.round((1 - d.unassignedSeconds / d.totalSeconds) * 100) : 0;
     return '<div class="g g4">' +
-        kpi('Total stopped', dur(total), 'Last ' + d.days + ' days') +
-        kpi('Stops recorded', num(d.intervals.length), 'Longest first') +
+        kpi('Total stopped', dur(d.totalSeconds === undefined ? total : d.totalSeconds),
+            'Last ' + d.days + ' days') +
+        kpi('Stops recorded', num(stops), 'Of 30 seconds or longer') +
         kpi('Longest stop', d.intervals.length ? dur(d.intervals[0].seconds) : '—',
             d.intervals.length ? esc(d.intervals[0].machine) : '') +
-        kpi('Reason assigned', '<span style="color:var(--s-alarm)">0%</span>', 'Needs operator terminal') +
+        kpi('Reason assigned',
+            '<span style="color:' + (assigned ? 'var(--s-run)' : 'var(--s-alarm)') + '">' + assigned + '%</span>',
+            assigned ? 'From the operator terminal' : 'Needs operator terminal') +
       '</div>' +
+      card('Stops per day', 'stops of 30 seconds or longer, both machines',
+           chartBars((d.perDay || []).map(function (x) { return dayLabel(x.day); }),
+                     (d.perDay || []).map(function (x) { return x.stops; }),
+                     'var(--s-alarm)', ' stops')) +
+      card('Downtime per day', 'hours lost, both machines added together',
+           chartBars((d.perDay || []).map(function (x) { return dayLabel(x.day); }),
+                     (d.perDay || []).map(function (x) { return Math.round(x.seconds / 360) / 10; }),
+                     'var(--s-off)', ' hours')) +
       card('Where the time went', 'by machine state', table(['State', 'Time', '', 'Share'], stateRows)) +
-      card('Every stop', 'longest first', table(['Machine', 'State', 'Programme', 'From', 'To', 'Duration', 'Reason'], rows)) +
+      card('Every stop', d.listCapped ? 'the 200 longest of ' + num(stops) : 'longest first',
+           table(['Machine', 'State', 'Programme', 'From', 'To', 'Duration', 'Reason'], rows)) +
       notice('warn', 'Durations are real — reasons are not collected yet', esc(d.note));
   }
 
@@ -775,6 +946,11 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
         kpi('Most frequent', top ? '<span style="font-size:1.05rem">' + esc(top.replace(/_/g, ' ')) + '</span>' : '—',
             top ? d.byType[top] + ' times' : '') +
       '</div>' +
+      card('Conditions per day', 'how noisy each day was',
+           chartBars(perDay(d.alarms, d.days, function (r) { return r.start; }, d.now)
+                       .map(function (x) { return dayLabel(x.day); }),
+                     perDay(d.alarms, d.days, function (r) { return r.start; }, d.now)
+                       .map(function (x) { return x.n; }), 'var(--s-idle)', ' conditions')) +
       card('By subsystem', 'ranked', table(['Subsystem', 'Count', ''], typeRows)) +
       card('Condition log', 'most recent first',
            table(['Machine', 'Severity', 'Alarm text', 'Subsystem', 'Channel', 'Code', 'Raised', 'Cleared', 'Duration'], rows)) +
@@ -783,7 +959,23 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
 
   /* ------------------------------------------------------ utilisation */
   function renderUtil(d) {
-    return d.machines.map(function (m) {
+    /* Both machines on one pair of axes: the question on this page is
+       always "which machine, and is it getting better or worse", and two
+       separate charts make that comparison by memory. */
+    var dys = (d.machines[0] && d.machines[0].series || []).map(function (x) { return x.day; });
+    var trend = dys.length > 1
+      ? card('Utilisation by day', 'spindle running vs time the machine was reporting',
+          chartLine(dys.map(dayLabel), d.machines.map(function (m) {
+            return { name: m.label, data: m.series.map(function (x) { return x.pct; }) };
+          }), '%'))
+      : '';
+    var ORDER = ['ACTIVE', 'READY', 'STOPPED', 'PROGRAM_STOPPED', 'INTERRUPTED', 'FEED_HOLD', 'UNAVAILABLE'];
+    return trend +
+      d.machines.map(function (m) {
+        return card(m.label + ' \u2014 where the time went', 'every state, by day',
+                    chartStacked(m.series, ORDER));
+      }).join('') +
+      d.machines.map(function (m) {
       var rows = m.series.map(function (s) {
         return [dayLabel(s.day),
                 '<b>' + (s.pct === null ? '—' : s.pct + '%') + '</b>',
@@ -816,7 +1008,15 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
         var s = String(c.state || '').toUpperCase();
         return s !== 'NORMAL' && s !== 'UNAVAILABLE';
       });
-      var condRows = m.conditions.map(function (c) {
+      var RANK = { FAULT: 0, WARNING: 1, NORMAL: 2, UNAVAILABLE: 4 };
+      var ordered = m.conditions.slice().sort(function (a, b) {
+        var ra = RANK[String(a.state || '').toUpperCase()], rb = RANK[String(b.state || '').toUpperCase()];
+        if (ra === undefined) ra = 3;
+        if (rb === undefined) rb = 3;
+        if (ra !== rb) return ra - rb;
+        return String(a.name) < String(b.name) ? -1 : (String(a.name) > String(b.name) ? 1 : 0);
+      });
+      var condRows = ordered.map(function (c) {
         var s = String(c.state || '').toUpperCase();
         var col = s === 'NORMAL' ? 'var(--s-run)' : (s === 'UNAVAILABLE' ? 'var(--mut)' : 'var(--s-alarm)');
         return ['<span class="m">' + esc(c.type.replace(/_/g, ' ')) + '</span>',
@@ -832,6 +1032,10 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
                                        : '<span style="color:var(--s-run)">0</span>', 'Right now') +
         '</div>' +
         card(m.label + ' — tool usage', 'by number of loads',
+             chartBars(Object.keys(m.byTool).map(function (t) { return 'T' + t; }),
+                       Object.keys(m.byTool).map(function (t) { return m.byTool[t]; }),
+                       'var(--s-setup)', ' loads')) +
+        card(m.label + ' — tool table', 'every tool seen',
              table(['Tool', 'Loads', '', 'Life remaining'], toolRows, 'No tool change recorded in this period.')) +
         card(m.label + ' — recent changes', 'latest first',
              table(['Time', 'From', 'To'], recent, 'No tool change recorded in this period.')) +
@@ -1028,7 +1232,9 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
   function dur(sec) {
     sec = Math.round(sec || 0);
     if (sec < 60) return sec + 's';
-    var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    /* Rounding the remainder on its own can yield 60, which printed as
+       "8h 60m". Round to whole minutes first, then split. */
+    var mins = Math.round(sec / 60), h = Math.floor(mins / 60), m = mins % 60;
     return h > 0 ? h + 'h ' + m + 'm' : m + 'm';
   }
   function clock(iso) {

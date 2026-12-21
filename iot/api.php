@@ -438,7 +438,68 @@ if ($view === 'utilisation') {
 /* ----------------------------------------------------------- downtime */
 
 if ($view === 'downtime') {
-    $byState = array(); $list = array();
+    /* The list below is capped at the 200 longest stops, because nobody reads
+       more than that. Totals must NOT be derived from it - with more stops
+       than the cap, a sum over the visible rows silently under-reports the
+       plant. So the aggregates are their own queries, over every row. */
+    $WHERE_DOWN = "machine_id IN ($ALLIN) AND started_at >= '$sinceU'
+                   AND state <> 'ACTIVE' AND state <> '" . NO_DATA_STATE . "'
+                   AND COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW())) >= " . MIN_STATE_SECONDS;
+
+    $byState = array();
+    $q = $cn->query("SELECT state, SUM(COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW()))) secs
+                     FROM iot_state WHERE $WHERE_DOWN GROUP BY state");
+    while ($r = $q->fetch_assoc()) { $byState[$r['state']] = (int) $r['secs']; }
+
+    $perDay = array();
+    $q = $cn->query("SELECT DATE(started_at" . PLANT_SHIFT_SQL . ") d, COUNT(*) n,
+                            SUM(COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW()))) secs
+                     FROM iot_state WHERE $WHERE_DOWN
+                     GROUP BY d ORDER BY d ASC");
+    while ($r = $q->fetch_assoc()) {
+        $perDay[] = array('day' => $r['d'], 'stops' => (int) $r['n'], 'seconds' => (int) $r['secs']);
+    }
+
+    $tot = $cn->query("SELECT COUNT(*) n,
+                              SUM(COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW()))) secs
+                       FROM iot_state WHERE $WHERE_DOWN")->fetch_assoc();
+
+    /* Per machine as well, because the dashboards let you filter to one and
+       the plant-wide figure would be wrong the moment you did. */
+    $byMachine = array();
+    $mk = function (&$a, $lab) {
+        if (!isset($a[$lab])) {
+            $a[$lab] = array('byState' => array(), 'perDay' => array(),
+                             'totalStops' => 0, 'totalSeconds' => 0, 'unassignedSeconds' => 0);
+        }
+    };
+    $q = $cn->query("SELECT machine_id, state,
+                            SUM(COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW()))) secs,
+                            COUNT(*) n,
+                            SUM(CASE WHEN reason_code IS NULL
+                                     THEN COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW()))
+                                     ELSE 0 END) unsecs
+                     FROM iot_state WHERE $WHERE_DOWN GROUP BY machine_id, state");
+    while ($r = $q->fetch_assoc()) {
+        $lab = isset($ID2LABEL[$r['machine_id']]) ? $ID2LABEL[$r['machine_id']] : '?';
+        $mk($byMachine, $lab);
+        $byMachine[$lab]['byState'][$r['state']] = (int) $r['secs'];
+        $byMachine[$lab]['totalStops']       += (int) $r['n'];
+        $byMachine[$lab]['totalSeconds']     += (int) $r['secs'];
+        $byMachine[$lab]['unassignedSeconds'] += (int) $r['unsecs'];
+    }
+    $q = $cn->query("SELECT machine_id, DATE(started_at" . PLANT_SHIFT_SQL . ") d, COUNT(*) n,
+                            SUM(COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW()))) secs
+                     FROM iot_state WHERE $WHERE_DOWN
+                     GROUP BY machine_id, d ORDER BY d ASC");
+    while ($r = $q->fetch_assoc()) {
+        $lab = isset($ID2LABEL[$r['machine_id']]) ? $ID2LABEL[$r['machine_id']] : '?';
+        $mk($byMachine, $lab);
+        $byMachine[$lab]['perDay'][] = array('day' => $r['d'], 'stops' => (int) $r['n'],
+                                             'seconds' => (int) $r['secs']);
+    }
+
+    $list = array();
     $q = $cn->query("SELECT machine_id, state, mode, program, started_at, ended_at,
                             COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW())) secs,
                             reason_code, reason_note
@@ -452,7 +513,6 @@ if ($view === 'downtime') {
                      ORDER BY secs DESC LIMIT 200");
     while ($r = $q->fetch_assoc()) {
         $s = (int) $r['secs'];
-        $byState[$r['state']] = (isset($byState[$r['state']]) ? $byState[$r['state']] : 0) + $s;
         $list[] = array(
             'machine' => isset($ID2LABEL[$r['machine_id']]) ? $ID2LABEL[$r['machine_id']] : '?',
             'state' => $r['state'], 'mode' => $r['mode'],
@@ -464,10 +524,14 @@ if ($view === 'downtime') {
             'reasonNote' => $r['reason_note'] ? $r['reason_note'] : null,
         );
     }
-    $unassigned = 0;
-    foreach ($list as $l) { if ($l['reason'] === null) { $unassigned += $l['seconds']; } }
+    $un = $cn->query("SELECT SUM(COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW()))) secs
+                      FROM iot_state WHERE $WHERE_DOWN AND reason_code IS NULL")->fetch_assoc();
+    $unassigned = (int) $un['secs'];
     out(array('ok' => true, 'view' => 'downtime', 'days' => $days, 'now' => date('c'),
               'byState' => $byState, 'unassignedSeconds' => $unassigned,
+              'perDay' => $perDay, 'byMachine' => $byMachine,
+              'totalStops' => (int) $tot['n'], 'totalSeconds' => (int) $tot['secs'],
+              'listCapped' => count($list) < (int) $tot['n'],
               'reasonsAvailable' => false,
               'note' => 'Durations are measured automatically. The REASON for each stop cannot come from the control - it needs the operator reason-code screen.',
               'intervals' => $list));
