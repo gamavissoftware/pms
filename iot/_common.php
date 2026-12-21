@@ -128,6 +128,15 @@ function gv_id_labels($cn) {
     return $m;
 }
 
+/**
+ * Master data = master.json for the things nobody edits from a browser
+ * (plant, shifts, downtime reason codes) OVERLAID with the iot_master_*
+ * tables for the things the Master data screen writes.
+ *
+ * The table wins wherever it has a row. master.json stays as the seed and as
+ * the fallback if the database is unreachable, so a dropped connection makes
+ * the screens show "not available" rather than fail.
+ */
 function gv_master() {
     static $m = null;
     if ($m !== null) { return $m; }
@@ -137,6 +146,40 @@ function gv_master() {
     if (is_file($f)) {
         $j = json_decode(file_get_contents($f), true);
         if (is_array($j)) { $m = array_merge($m, $j); }
+    }
+
+    $cn = gv_db();
+    if (!$cn) { return $m; }
+
+    $q = @$cn->query("SELECT program, part, std_cycle_seconds, parts_per_cycle,
+                             target_per_shift, updated_by, updated_at
+                      FROM iot_master_program ORDER BY program ASC");
+    if ($q) {
+        $progs = array();
+        while ($r = $q->fetch_assoc()) {
+            $progs[$r['program']] = array(
+                'part'            => $r['part'] === null ? '' : $r['part'],
+                'stdCycleSeconds' => $r['std_cycle_seconds'] === null ? null : (int) $r['std_cycle_seconds'],
+                'partsPerCycle'   => (int) $r['parts_per_cycle'],
+                'targetPerShift'  => $r['target_per_shift'] === null ? null : (int) $r['target_per_shift'],
+                'updatedBy'       => $r['updated_by'],
+                'updatedAt'       => $r['updated_at'] ? date('c', ts_utc($r['updated_at'])) : null,
+            );
+        }
+        if ($progs) { $m['programs'] = $progs; }
+    }
+
+    $q = @$cn->query("SELECT serial, planned_hours_per_day, updated_by, updated_at
+                      FROM iot_master_machine");
+    if ($q) {
+        while ($r = $q->fetch_assoc()) {
+            $sn = $r['serial'];
+            if (!isset($m['machines'][$sn])) { $m['machines'][$sn] = array(); }
+            $m['machines'][$sn]['plannedHoursPerDay'] =
+                $r['planned_hours_per_day'] === null ? null : (float) $r['planned_hours_per_day'];
+            $m['machines'][$sn]['updatedBy'] = $r['updated_by'];
+            $m['machines'][$sn]['updatedAt'] = $r['updated_at'] ? date('c', ts_utc($r['updated_at'])) : null;
+        }
     }
     return $m;
 }

@@ -803,6 +803,46 @@ if ($view === 'master') {
     if ($noCycle)  { $gaps[] = array('what' => 'Standard cycle time', 'where' => "$noCycle of $total programmes", 'unlocks' => 'PERFORMANCE - and with quality, a real OEE'); }
     if ($noTarget) { $gaps[] = array('what' => 'Target per shift', 'where' => "$noTarget of $total programmes", 'unlocks' => 'Parts vs target on the overview and andon board'); }
 
+    /* What the machines actually do, offered as a suggestion for the cycle
+       time box. A completed cycle is an ACTIVE run in AUTOMATIC that ends by
+       going to READY - that is the M30 boundary, measured on these two
+       machines in December. Runs under a minute are setup and re-entry, not
+       production, and they drag the median to nonsense if left in.
+       We report the spread as well as the middle, because a programme that
+       is interrupted constantly has no cycle time and should not be given
+       one just because a median can always be calculated. */
+    $obs = array();
+    $q = $cn->query("SELECT machine_id, state, mode, program, seconds
+                     FROM iot_state
+                     WHERE machine_id IN ($ALLIN)
+                       AND started_at >= '" . sql_utc(strtotime('today -29 days')) . "'
+                     ORDER BY machine_id, started_at ASC");
+    $prevRow = null; $prevMid = null; $runs = array();
+    while ($r = $q->fetch_assoc()) {
+        if ($prevRow !== null && $prevMid === $r['machine_id']
+            && $prevRow['state'] === 'ACTIVE' && $r['state'] === 'READY'
+            && $prevRow['mode'] === 'AUTOMATIC') {
+            $pg = clean_text($prevRow['program']);
+            $sec = (int) $prevRow['seconds'];
+            if ($pg !== '' && $sec >= 60) { $runs[$pg][] = $sec; }
+        }
+        $prevRow = $r; $prevMid = $r['machine_id'];
+    }
+    foreach ($runs as $pg => $list) {
+        if (count($list) < 3) { continue; }
+        sort($list);
+        $n = count($list);
+        $p25 = $list[(int) floor($n * 0.25)];
+        $p50 = $list[(int) floor($n * 0.50)];
+        $p75 = $list[(int) floor($n * 0.75)];
+        $obs[$pg] = array(
+            'runs' => $n, 'median' => $p50, 'p25' => $p25, 'p75' => $p75,
+            /* a real cycle repeats; if the middle half spans more than 1.5x
+               it is not repeating and the number should not be trusted */
+            'tight' => ($p25 > 0 && ($p75 / $p25) <= 1.5),
+        );
+    }
+
     /* programmes the machines have run that the master does not know about */
     $seen = array();
     $q = $cn->query("SELECT DISTINCT program FROM iot_state
@@ -819,8 +859,10 @@ if ($view === 'master') {
         'machines' => $m['machines'], 'programs' => $m['programs'],
         'downtimeReasons' => $m['downtimeReasons'],
         'missingProgrammes' => $seen,
+        'observed' => $obs,
         'gaps' => $gaps,
-        'file' => 'pms/iot/master.json'));
+        'editable' => true,
+        'file' => 'iot_master_program (database)'));
 }
 
 fail('unknown view', 400);

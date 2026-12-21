@@ -192,6 +192,15 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--bronze);outline-
  border-color:var(--bronze)}
 select option{background:#0e1623;color:var(--ink)}
 a{color:var(--navy)}
+/* buttons used by the master-data editor */
+.rt-btn{appearance:none;font:inherit;font-size:.8rem;font-weight:600;padding:7px 14px;
+ border-radius:7px;border:1px solid var(--rule2);background:var(--card);color:var(--ink);
+ cursor:pointer;white-space:nowrap}
+.rt-btn:hover:not(:disabled){border-color:var(--bronze);color:var(--bronze)}
+.rt-btn:disabled{opacity:.55;cursor:default}
+.rt-btn.rt-pri{background:var(--navy);border-color:var(--navy);color:#06121f}
+.rt-btn.rt-pri:hover:not(:disabled){filter:brightness(1.12);color:#06121f}
+.md-ok{font-weight:600}
 ::-webkit-scrollbar{width:11px;height:11px}
 ::-webkit-scrollbar-track{background:var(--bg)}
 ::-webkit-scrollbar-thumb{background:#243349;border-radius:6px;border:2px solid var(--bg)}
@@ -1159,54 +1168,334 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
   }
 
   /* ------------------------------------------------------ master data */
+  /* ------------------------------------------------------- master data
+     The only screen besides the operator terminal that writes. It is behind
+     its OWN PIN: a standard cycle time is the denominator of Performance, so
+     editing it moves the number a shift is judged by, and that should not sit
+     behind the same PIN as the shop-floor door. */
+  var MD = { authed: false, who: null, q: '', blanksOnly: false, log: null, msg: null };
+
+  function mdSecs(v) {
+    if (!v) return '';
+    var m = Math.floor(v / 60), s = v % 60;
+    return m ? (m + 'm' + (s ? ' ' + s + 's' : '')) : (s + 's');
+  }
+
   function renderMaster(d) {
-    var gapRows = d.gaps.map(function (g) {
-      return ['<b>' + esc(g.what) + '</b>', esc(g.where),
-              '<span class="sb">' + esc(g.unlocks) + '</span>'];
-    });
-    var progRows = Object.keys(d.programs).map(function (p) {
+    var blank = '<span style="color:var(--s-alarm)">to fill</span>';
+    var ed = MD.authed;
+
+    /* --- lock bar ------------------------------------------------- */
+    var lock = ed
+      ? '<div class="card" style="margin-bottom:12px;border-left:3px solid var(--s-run)"><div class="bd" ' +
+        'style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
+          '<b style="color:var(--s-run)">Unlocked</b>' +
+          '<span class="sb">editing as ' + esc(MD.who || '') + ' &middot; every change is recorded</span>' +
+          '<button id="md-lock" class="rt-btn" style="margin-left:auto">Lock</button>' +
+        '</div></div>'
+      : '<div class="card" style="margin-bottom:12px;border-left:3px solid var(--bronze)"><div class="bd">' +
+          '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+            '<b>Master data is locked</b>' +
+            '<span class="sb">unlock to type values straight into this page</span>' +
+          '</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">' +
+            '<input id="md-name" placeholder="Your name" style="padding:9px 11px;min-width:160px">' +
+            '<input id="md-pin" type="password" inputmode="numeric" placeholder="Master PIN" ' +
+              'style="padding:9px 11px;min-width:130px">' +
+            '<button id="md-unlock" class="rt-btn rt-pri">Unlock</button>' +
+            '<span class="sb">This is not the operator PIN.</span>' +
+          '</div>' +
+        '</div></div>';
+
+    var msg = MD.msg
+      ? '<div class="card" style="margin-bottom:12px;border-left:3px solid var(--s-' +
+        (MD.msg.kind === 'err' ? 'alarm' : (MD.msg.kind === 'warn' ? 'idle' : 'run')) + ')">' +
+        '<div class="bd">' + esc(MD.msg.text) + '</div></div>'
+      : '';
+
+    /* --- the programme table -------------------------------------- */
+    var names = Object.keys(d.programs);
+    var q = MD.q.toLowerCase();
+    var shown = names.filter(function (p) {
       var def = d.programs[p] || {};
-      var blank = '<span style="color:var(--s-alarm)">to fill</span>';
-      return ['<span class="m">' + esc(p) + '</span>',
-              def.part ? esc(def.part) : blank,
-              def.stdCycleSeconds ? num(def.stdCycleSeconds, 0, ' s') : blank,
-              def.targetPerShift ? num(def.targetPerShift) : blank];
+      if (q && p.toLowerCase().indexOf(q) < 0 &&
+          String(def.part || '').toLowerCase().indexOf(q) < 0) return false;
+      if (MD.blanksOnly && def.part && def.stdCycleSeconds && def.targetPerShift) return false;
+      return true;
     });
+    /* programmes the machines actually ran come first - those are the ones
+       worth filling, and an alphabetical list buries them */
+    var obs = d.observed || {};
+    shown.sort(function (a, b) {
+      var ra = obs[a] ? obs[a].runs : -1, rb = obs[b] ? obs[b].runs : -1;
+      if (ra !== rb) return rb - ra;
+      return a < b ? -1 : (a > b ? 1 : 0);
+    });
+
+    var progRows = shown.map(function (p) {
+      var def = d.programs[p] || {};
+      var o = obs[p];
+      var hint = o
+        ? '<div class="sb" style="margin-top:3px">measured ' + mdSecs(o.median) +
+          ' over ' + o.runs + ' run' + (o.runs === 1 ? '' : 's') +
+          (o.tight ? '' : ' <span style="color:var(--s-idle)">(varies)</span>') +
+          (ed ? ' &middot; <a href="#" class="md-use" data-prog="' + esc(p) + '" data-v="' + o.median +
+                '" style="color:var(--navy)">use</a>' : '') +
+          '</div>'
+        : '';
+      if (!ed) {
+        return ['<span class="m">' + esc(p) + '</span>' + (o ? '<div class="sb">' + o.runs + ' runs seen</div>' : ''),
+                def.part ? esc(def.part) : blank,
+                (def.stdCycleSeconds ? num(def.stdCycleSeconds, 0, ' s') : blank) + hint,
+                def.partsPerCycle && def.partsPerCycle !== 1 ? num(def.partsPerCycle) : (def.partsPerCycle ? '1' : blank),
+                def.targetPerShift ? num(def.targetPerShift) : blank];
+      }
+      var inp = 'padding:7px 9px;width:100%;min-width:0';
+      return ['<span class="m">' + esc(p) + '</span>' + (o ? '<div class="sb">' + o.runs + ' runs seen</div>' : ''),
+              '<input data-f="part" data-prog="' + esc(p) + '" value="' + esc(def.part || '') +
+                '" placeholder="part name" style="' + inp + '">',
+              '<input data-f="stdCycleSeconds" data-prog="' + esc(p) + '" inputmode="numeric" value="' +
+                (def.stdCycleSeconds || '') + '" placeholder="seconds" style="' + inp + '">' + hint,
+              '<input data-f="partsPerCycle" data-prog="' + esc(p) + '" inputmode="numeric" value="' +
+                (def.partsPerCycle || 1) + '" style="' + inp + ';max-width:70px">',
+              '<input data-f="targetPerShift" data-prog="' + esc(p) + '" inputmode="numeric" value="' +
+                (def.targetPerShift || '') + '" placeholder="pieces" style="' + inp + ';max-width:100px">',
+              '<button class="rt-btn md-save" data-prog="' + esc(p) + '">Save</button>' +
+                '<span class="md-ok" data-prog="' + esc(p) + '"></span>'];
+    });
+
+    var toolbar =
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:0 0 12px">' +
+        '<input id="md-q" placeholder="Find a programme or part" value="' + esc(MD.q) +
+          '" style="padding:8px 11px;min-width:220px">' +
+        '<label class="sb" style="display:flex;align-items:center;gap:6px;cursor:pointer">' +
+          '<input type="checkbox" id="md-blanks"' + (MD.blanksOnly ? ' checked' : '') +
+          ' style="width:auto"> only rows still missing something</label>' +
+        '<span class="sb" style="margin-left:auto">' + shown.length + ' of ' + names.length + ' shown</span>' +
+      '</div>';
+
+    var heads = ed
+      ? ['Programme', 'Part name', 'Standard cycle', 'Per cycle', 'Target / shift', '']
+      : ['Programme', 'Part name', 'Standard cycle', 'Per cycle', 'Target / shift'];
+
+    /* --- machines -------------------------------------------------- */
     var mRows = Object.keys(d.machines).map(function (k) {
       var m = d.machines[k];
-      return ['<b>' + esc(m.name || k) + '</b>', '<span class="m">' + esc(k) + '</span>',
-              m.model ? esc(m.model) : '<span style="color:var(--s-alarm)">to fill</span>',
-              esc(m.location || ''),
-              m.plannedHoursPerDay ? num(m.plannedHoursPerDay, 1, ' h')
-                                   : '<span style="color:var(--s-alarm)">to fill</span>'];
+      var cells = ['<b>' + esc(m.name || k) + '</b>', '<span class="m">' + esc(k) + '</span>',
+                   esc(m.location || '')];
+      if (ed) {
+        cells.push('<input data-f="plannedHoursPerDay" data-serial="' + esc(k) + '" inputmode="decimal" value="' +
+          (m.plannedHoursPerDay || '') + '" placeholder="hours" style="padding:7px 9px;max-width:110px">');
+        cells.push('<button class="rt-btn md-msave" data-serial="' + esc(k) + '">Save</button>' +
+                   '<span class="md-ok" data-serial="' + esc(k) + '"></span>');
+      } else {
+        cells.push(m.plannedHoursPerDay ? num(m.plannedHoursPerDay, 1, ' h') : blank);
+      }
+      return cells;
+    });
+    var mHeads = ed ? ['Name', 'Serial', 'Location', 'Planned hours/day', '']
+                    : ['Name', 'Serial', 'Location', 'Planned hours/day'];
+
+    var gapRows = d.gaps.map(function (g) {
+      return ['<b>' + esc(g.what) + '</b>', esc(g.where), '<span class="sb">' + esc(g.unlocks) + '</span>'];
     });
     var rRows = d.downtimeReasons.map(function (r) {
       return ['<span class="m">' + esc(r.code) + '</span>', esc(r.label)];
     });
     var shiftRows = d.shifts.map(function (s) {
-      return ['<b>' + esc(s.code) + '</b>', esc(s.from) + ' – ' + esc(s.to)];
+      return ['<b>' + esc(s.code) + '</b>', esc(s.from) + ' \u2013 ' + esc(s.to)];
     });
-    return '<div class="g g4">' +
+
+    var logCard = '';
+    if (MD.log && MD.log.length) {
+      var lr = MD.log.map(function (e) {
+        return [clock(e.ts), esc(e.who || '\u2014'), '<span class="m">' + esc(e.ref) + '</span>',
+                esc(e.field),
+                '<span class="sb">' + esc(e.from === null ? 'blank' : e.from) + '</span> \u2192 <b>' +
+                  esc(e.to === null ? 'blank' : e.to) + '</b>'];
+      });
+      logCard = card('Recent changes', 'most recent first',
+                     table(['When', 'Who', 'Programme / machine', 'Field', 'Change'], lr));
+    }
+
+    var measured = Object.keys(obs).length;
+
+    return lock + msg +
+      '<div class="g g4">' +
         kpi('Items to fill', '<span style="color:' + (d.gaps.length ? 'var(--s-alarm)' : 'var(--s-run)') + '">' +
             d.gaps.length + '</span>', d.gaps.length ? 'Blocking figures below' : 'Master is complete') +
-        kpi('Programmes known', num(Object.keys(d.programs).length), 'Seen on the machines') +
-        kpi('New programmes', num(d.missingProgrammes.length),
-            d.missingProgrammes.length ? 'Not yet in the master' : 'All accounted for') +
+        kpi('Programmes', num(names.length), 'Known to the system') +
+        kpi('Cycle times measured', '<span style="color:var(--s-run)">' + measured + '</span>',
+            'Suggested from the machines') +
         kpi('Reason codes', num(d.downtimeReasons.length), 'For the operator terminal') +
       '</div>' +
       (d.gaps.length ? card('What is still blank', 'and what each one unlocks',
           table(['Missing', 'Where', 'Filling it gives you'], gapRows)) : '') +
-      (d.missingProgrammes.length ? notice('warn', 'Programmes running that the master does not know',
-          d.missingProgrammes.map(esc).join(', ')) : '') +
-      card('Programmes → part, cycle, target', 'the main thing to fill',
-        table(['Programme', 'Part name', 'Standard cycle', 'Target / shift'], progRows)) +
-      card('Machines', 'identity and planned time', table(['Name', 'Serial', 'Model', 'Location', 'Planned hours/day'], mRows)) +
+      card('Programmes \u2192 part, cycle, target', ed ? 'type and press Save on the row' : 'unlock above to edit',
+           toolbar + table(heads, progRows, 'No programme matches that search.')) +
+      card('Machines', 'identity and planned time', table(mHeads, mRows)) +
       card('Shifts', 'used for per-shift figures', table(['Shift', 'Timing'], shiftRows)) +
       card('Downtime reason codes', 'operator picks from this list', table(['Code', 'Reason'], rRows)) +
-      notice('warn', 'How to fill it',
-        'Send the values and I will load them, or edit <span class="m">' + esc(d.file) + '</span> on the server directly. ' +
-        'An edit screen behind the PMS login is the proper home for this — it is a build step, not a data problem.');
+      logCard +
+      notice('warn', 'Where these numbers go',
+        '<b>Standard cycle</b> gives Performance, and with operator reject entry, a real OEE. ' +
+        '<b>Per cycle</b> is how many pieces one programme run produces \u2014 leave it at 1 unless a ' +
+        'fixture holds more. <b>Target per shift</b> puts parts-against-target on the overview and the ' +
+        'andon board. A measured value is offered where the machines have repeated a programme enough ' +
+        'times to show one; confirm it rather than trusting it \u2014 it is what the machine did, which ' +
+        'is not always what it should do.');
   }
+
+  /* ---- master data: one delegated handler, because the view is re-rendered
+     into innerHTML and any listener bound to a row would not survive it ---- */
+  function mdFlag(sel, text, good) {
+    var el = document.querySelector(sel);
+    if (!el) return;
+    el.textContent = ' ' + text;
+    el.style.color = good ? 'var(--s-run)' : 'var(--s-alarm)';
+    el.style.fontSize = '.72rem';
+  }
+  function mdPost(action, payload) {
+    return fetch('masterdata.php?action=' + action, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin', body: JSON.stringify(payload)
+    }).then(function (r) { return r.json().then(function (j) { j._code = r.status; return j; }); });
+  }
+  function mdReload(keepMsg) {
+    if (!keepMsg) MD.msg = null;
+    fetch('masterdata.php?action=log', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { MD.log = j.ok ? j.entries : null; })
+      .catch(function () { MD.log = null; })
+      .then(function () { load('ms', true); });
+  }
+
+  (function () {
+    var host = document.getElementById('ms-body');
+    if (!host) return;
+
+    host.addEventListener('click', function (ev) {
+      var t = ev.target;
+
+      if (t.id === 'md-unlock') {
+        var nm = (document.getElementById('md-name') || {}).value || '';
+        var pin = (document.getElementById('md-pin') || {}).value || '';
+        t.disabled = true; t.textContent = 'Checking\u2026';
+        mdPost('login', { name: nm, pin: pin }).then(function (j) {
+          if (!j.ok) { MD.msg = { kind: 'err', text: j.error || 'could not unlock' };
+                       t.disabled = false; t.textContent = 'Unlock'; load('ms', true); return; }
+          MD.authed = true; MD.who = j.who;
+          MD.msg = { kind: 'ok', text: 'Unlocked. Type a value and press Save on that row.' };
+          mdReload(true);
+        }).catch(function () { t.disabled = false; t.textContent = 'Unlock';
+          MD.msg = { kind: 'err', text: 'Could not reach the server.' }; load('ms', true); });
+        return;
+      }
+
+      if (t.id === 'md-lock') {
+        mdPost('logout', {}).then(function () {
+          MD.authed = false; MD.who = null; MD.log = null;
+          MD.msg = { kind: 'ok', text: 'Locked.' }; load('ms', true);
+        });
+        return;
+      }
+
+      if (t.classList.contains('md-use')) {
+        ev.preventDefault();
+        var pr = t.getAttribute('data-prog');
+        var box = document.querySelector('input[data-f="stdCycleSeconds"][data-prog="' + CSS.escape(pr) + '"]');
+        if (box) { box.value = t.getAttribute('data-v'); box.focus(); }
+        return;
+      }
+
+      if (t.classList.contains('md-save')) {
+        var prog = t.getAttribute('data-prog');
+        var g = function (f) {
+          var el = document.querySelector('input[data-f="' + f + '"][data-prog="' + CSS.escape(prog) + '"]');
+          return el ? el.value : '';
+        };
+        t.disabled = true; t.textContent = 'Saving\u2026';
+        mdPost('save-program', { program: prog, part: g('part'),
+            stdCycleSeconds: g('stdCycleSeconds'), partsPerCycle: g('partsPerCycle'),
+            targetPerShift: g('targetPerShift') })
+          .then(function (j) {
+            t.disabled = false; t.textContent = 'Save';
+            var sel = '.md-ok[data-prog="' + CSS.escape(prog) + '"]';
+            if (!j.ok) {
+              if (j._code === 401) { MD.authed = false;
+                MD.msg = { kind: 'err', text: 'Session expired \u2014 unlock again.' }; load('ms', true); return; }
+              mdFlag(sel, j.error || 'failed', false); return;
+            }
+            mdFlag(sel, j.changed ? 'saved' : 'no change', true);
+            if (j.warning) { MD.msg = { kind: 'warn', text: j.warning }; }
+            /* keep the cached copy in step so the gap list stays honest */
+            if (cache.ms && cache.ms.data && cache.ms.data.programs[prog]) {
+              var P = cache.ms.data.programs[prog];
+              P.part = g('part'); P.stdCycleSeconds = +g('stdCycleSeconds') || null;
+              P.partsPerCycle = +g('partsPerCycle') || 1; P.targetPerShift = +g('targetPerShift') || null;
+            }
+          })
+          .catch(function () { t.disabled = false; t.textContent = 'Save';
+            mdFlag('.md-ok[data-prog="' + CSS.escape(prog) + '"]', 'network error', false); });
+        return;
+      }
+
+      if (t.classList.contains('md-msave')) {
+        var sn = t.getAttribute('data-serial');
+        var el = document.querySelector('input[data-f="plannedHoursPerDay"][data-serial="' + CSS.escape(sn) + '"]');
+        t.disabled = true; t.textContent = 'Saving\u2026';
+        mdPost('save-machine', { serial: sn, plannedHoursPerDay: el ? el.value : '' })
+          .then(function (j) {
+            t.disabled = false; t.textContent = 'Save';
+            var sel = '.md-ok[data-serial="' + CSS.escape(sn) + '"]';
+            if (!j.ok) {
+              if (j._code === 401) { MD.authed = false;
+                MD.msg = { kind: 'err', text: 'Session expired \u2014 unlock again.' }; load('ms', true); return; }
+              mdFlag(sel, j.error || 'failed', false); return;
+            }
+            mdFlag(sel, j.changed ? 'saved' : 'no change', true);
+            if (cache.ms && cache.ms.data && cache.ms.data.machines[sn]) {
+              cache.ms.data.machines[sn].plannedHoursPerDay = parseFloat(el.value) || null;
+            }
+          })
+          .catch(function () { t.disabled = false; t.textContent = 'Save'; });
+        return;
+      }
+    });
+
+    /* filter boxes: re-render from cache, no round trip */
+    host.addEventListener('input', function (ev) {
+      if (ev.target.id === 'md-q') {
+        MD.q = ev.target.value;
+        if (cache.ms) { host.innerHTML = renderMaster(cache.ms.data);
+          var b = document.getElementById('md-q');
+          if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }
+      }
+    });
+    host.addEventListener('change', function (ev) {
+      if (ev.target.id === 'md-blanks') {
+        MD.blanksOnly = ev.target.checked;
+        if (cache.ms) { host.innerHTML = renderMaster(cache.ms.data); }
+      }
+    });
+
+    /* Enter saves the row you are on */
+    host.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter') return;
+      var pr = ev.target.getAttribute && ev.target.getAttribute('data-prog');
+      if (pr) { ev.preventDefault();
+        var b = document.querySelector('button.md-save[data-prog="' + CSS.escape(pr) + '"]');
+        if (b) b.click(); }
+    });
+
+    /* a reload must not leave the page claiming to be unlocked when it is not */
+    fetch('masterdata.php?action=status', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.ok && j.authed) { MD.authed = true; MD.who = j.who;
+          if (cache.ms) { load('ms', true); } }
+      }).catch(function () {});
+  })();
 
   var RENDER = {
     an: renderAndon, md: renderDetail, pr: renderProduction, dt: renderDowntime,
