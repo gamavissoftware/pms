@@ -4,6 +4,15 @@
  *
  *   npm run build
  *   node scripts/install-service.cjs     (from an Administrator prompt)
+ *
+ * NOTE FOR WHOEVER PACKAGES AN UPDATE: node-windows puts the service wrapper
+ * in a "daemon" folder beside the SCRIPT, which is dist/index.js - so the exe
+ * Windows starts lives at dist/daemon/gamavismachinedatacollector.exe.
+ *
+ * Never ship dist/ in an update package. On 21 Dec 2026 we did, it replaced
+ * dist/ on the plant PC, the daemon folder went with it, and "net start" then
+ * answered "System error 2 - the system cannot find the file specified" on a
+ * service that was still registered. Ship src/ and let the PC build.
  */
 const path = require('path');
 const fs = require('fs');
@@ -49,7 +58,14 @@ svc.on('start', () => {
   console.log('Check it in services.msc as "Gamavis Machine Data Collector".');
   console.log(`Logs: ${path.join(root, 'logs')}`);
 });
-svc.on('alreadyinstalled', () => console.log('Service is already installed. Uninstall it first to reinstall.'));
+svc.on('alreadyinstalled', () => {
+  console.log('Service is already registered with Windows.');
+  console.log('If "net start" is failing with System error 2, the registration is stale -');
+  console.log('its wrapper lives in dist\\daemon and an update that replaced dist removed it.');
+  console.log('Remove the registration and run this again:');
+  console.log('    sc stop gamavismachinedatacollector');
+  console.log('    sc delete gamavismachinedatacollector');
+});
 svc.on('error', (e) => console.error('Service error:', e));
 
 svc.install();
