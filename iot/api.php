@@ -445,6 +445,10 @@ if ($view === 'downtime') {
                      FROM iot_state
                      WHERE machine_id IN ($ALLIN) AND started_at >= '$sinceU'
                        AND state <> 'ACTIVE' AND state <> '" . NO_DATA_STATE . "'
+                       /* Same 30-second rule the OEE figures use. Without it this
+                          list fills with the flicker a jogging operator produces,
+                          and the stop count stops meaning anything. */
+                       AND COALESCE(seconds, TIMESTAMPDIFF(SECOND, started_at, NOW())) >= " . MIN_STATE_SECONDS . "
                      ORDER BY secs DESC LIMIT 200");
     while ($r = $q->fetch_assoc()) {
         $s = (int) $r['secs'];
