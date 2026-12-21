@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>OEE Wall Display &middot; Shubham Flexible Packaging</title>
+<style>
+/* ---------------------------------------------------------------------------
+   A wall display is read at four to six metres by someone walking past, not
+   at arm's length. Everything here follows from that:
+     - type is sized in vw/vh so it fills whatever TV it lands on
+     - the page never scrolls; it is one screen, always
+     - no navigation, no hover, no tooltips - nobody touches this screen
+     - a missing figure shows a dash. It never shows a plausible number.
+   --------------------------------------------------------------------------- */
+:root{
+  --bg:#05080f; --panel:#0d1420; --rule:#1d2838; --ink:#eef4ff; --mut:#7d8ca5;
+  --good:#1fd65f; --warn:#ffb020; --bad:#ff3b4e; --info:#39a7ff; --idle:#8491a8;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{
+  background:var(--bg);color:var(--ink);
+  font-family:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  display:flex;flex-direction:column;
+}
+.hdr{
+  display:flex;align-items:center;gap:1.2vw;
+  padding:.9vh 1.4vw;border-bottom:1px solid var(--rule);background:#070b14;flex:0 0 auto;
+}
+.hdr h1{font-size:2.1vh;letter-spacing:.14em;font-weight:700;text-transform:uppercase}
+.hdr .sh{font-size:1.9vh;color:var(--info);font-weight:700;letter-spacing:.08em}
+.hdr .sp{margin-left:auto;display:flex;gap:1.6vw;align-items:center;font-size:1.7vh;color:var(--mut)}
+.hdr .live{display:flex;align-items:center;gap:.5vw;font-weight:700;letter-spacing:.1em}
+.dot{width:.9vh;height:.9vh;border-radius:50%;background:var(--good);box-shadow:0 0 1.2vh var(--good)}
+.dot.off{background:var(--bad);box-shadow:0 0 1.2vh var(--bad)}
+
+main{flex:1 1 auto;display:grid;grid-template-columns:1fr 1fr 1fr 1.25fr;grid-template-rows:auto 1fr 1fr;gap:.8vh .7vw;padding:.8vh .7vw;min-height:0}
+.p{background:var(--panel);border:1px solid var(--rule);border-radius:.9vh;padding:1vh 1vw;min-height:0;display:flex;flex-direction:column}
+.p h2{font-size:1.5vh;letter-spacing:.13em;text-transform:uppercase;color:var(--mut);font-weight:700;margin-bottom:.7vh;flex:0 0 auto}
+
+/* ---- the five headline figures ---- */
+.kpis{grid-column:1 / 4;display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr 1.1fr;gap:.7vw}
+.k{background:var(--panel);border:1px solid var(--rule);border-radius:.9vh;padding:1vh 1vw;display:flex;flex-direction:column;justify-content:center}
+.k .lab{font-size:1.4vh;letter-spacing:.13em;text-transform:uppercase;color:var(--mut);font-weight:700}
+.k .big{font-size:7.2vh;font-weight:800;line-height:1.02;letter-spacing:-.02em}
+.k .sub{font-size:1.5vh;color:var(--mut);margin-top:.2vh}
+.k.oee .big{font-size:8.4vh}
+.na{color:var(--idle)}
+.g{color:var(--good)} .w{color:var(--warn)} .b{color:var(--bad)} .i{color:var(--info)}
+
+/* ---- machine strip ---- */
+.mw{grid-column:1 / 4;grid-row:2;display:grid;gap:.7vw}
+.m{background:var(--panel);border:1px solid var(--rule);border-left:.6vw solid var(--idle);
+   border-radius:.9vh;padding:1vh 1.2vw;display:grid;
+   grid-template-columns:1.1fr .8fr .8fr .8fr .8fr;align-items:center;gap:1vw;min-height:0}
+.m.run{border-left-color:var(--good)} .m.idle{border-left-color:var(--warn)}
+.m.down{border-left-color:var(--bad)} .m.off{border-left-color:var(--idle)}
+.m .nm{font-size:4.4vh;font-weight:800;letter-spacing:.02em;line-height:1}
+.m .st{font-size:1.8vh;font-weight:700;letter-spacing:.12em;margin-top:.3vh}
+.m .cell .l{font-size:1.3vh;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);font-weight:700}
+.m .cell .v{font-size:3.1vh;font-weight:700;line-height:1.15}
+.m .cell .v.sm{font-size:2.1vh;font-family:ui-monospace,Menlo,Consolas,monospace}
+
+/* ---- right column ---- */
+.right{grid-column:4;grid-row:1 / 4;display:grid;grid-template-rows:auto 1fr auto;gap:.8vh;min-height:0}
+.ms{display:flex;flex-direction:column;gap:.5vh;overflow:hidden}
+.msr{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:.8vw;
+     padding:.55vh 0;border-bottom:1px solid var(--rule);font-size:1.9vh}
+.msr:last-child{border-bottom:0}
+.msr .n{font-weight:700;display:flex;align-items:center;gap:.6vw}
+.msr .pct{font-weight:800;font-size:2.1vh}
+
+.al{display:flex;flex-direction:column;gap:.5vh;overflow:hidden}
+.alr{display:flex;gap:.7vw;align-items:flex-start;padding:.55vh 0;border-bottom:1px solid var(--rule);font-size:1.75vh}
+.alr:last-child{border-bottom:0}
+.alr .ic{font-size:2vh;line-height:1}
+.alr .tx{flex:1;min-width:0}
+.alr .tt{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alr .mt{color:var(--mut);font-size:1.45vh}
+.alr .tm{color:var(--mut);font-size:1.45vh;white-space:nowrap}
+
+/* ---- bottom row ---- */
+.bot{grid-column:1 / 4;grid-row:3;display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:.7vw;min-height:0}
+.bars{display:flex;flex-direction:column;gap:.55vh;overflow:hidden}
+.bar{display:grid;grid-template-columns:8.5vw 1fr auto;align-items:center;gap:.6vw;font-size:1.6vh}
+.bar .t{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .track{height:1.5vh;background:#111a28;border-radius:.75vh;overflow:hidden}
+.bar .fill{height:100%;border-radius:.75vh}
+.bar .pc{font-weight:700;font-size:1.65vh;min-width:4.2vw;text-align:right}
+
+.trend{flex:1;display:flex;align-items:flex-end;gap:.55vw;padding-top:.6vh;min-height:0}
+.tcol{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:.4vh}
+.tcol .tb{width:100%;background:linear-gradient(180deg,var(--info),#1b6fb8);border-radius:.4vh .4vh 0 0;min-height:.3vh}
+.tcol .tv{font-size:1.4vh;font-weight:700}
+.tcol .td{font-size:1.25vh;color:var(--mut);white-space:nowrap}
+
+.sh3{display:flex;gap:.7vw;flex:1;align-items:flex-end;padding-top:.6vh;min-height:0}
+.shc{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:.4vh}
+.shc .sb{width:100%;border-radius:.4vh .4vh 0 0;min-height:.3vh}
+.shc .sv{font-size:1.6vh;font-weight:800}
+.shc .sd{font-size:1.3vh;color:var(--mut)}
+.shc.cur .sd{color:var(--info);font-weight:700}
+
+.blocked{margin-top:.5vh;font-size:1.35vh;color:var(--warn);line-height:1.35}
+.foot{flex:0 0 auto;padding:.5vh 1.4vw;border-top:1px solid var(--rule);background:#070b14;
+      display:flex;gap:1.4vw;font-size:1.35vh;color:var(--mut)}
+.foot .r{margin-left:auto}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <h1>OEE Dashboard</h1>
+  <span class="sh" id="h-shift">&mdash;</span>
+  <div class="sp">
+    <span id="h-date">&mdash;</span>
+    <span id="h-time">&mdash;</span>
+    <span class="live"><span class="dot" id="h-dot"></span><span id="h-live">LIVE</span></span>
+  </div>
+</div>
+
+<main>
+  <div class="kpis">
+    <div class="k oee"><div class="lab">OEE</div><div class="big na" id="k-oee">&mdash;</div><div class="sub" id="k-oee-s">A &times; P &times; Q</div></div>
+    <div class="k"><div class="lab">Availability</div><div class="big na" id="k-a">&mdash;</div><div class="sub" id="k-a-s">&nbsp;</div></div>
+    <div class="k"><div class="lab">Performance</div><div class="big na" id="k-p">&mdash;</div><div class="sub" id="k-p-s">&nbsp;</div></div>
+    <div class="k"><div class="lab">Quality</div><div class="big na" id="k-q">&mdash;</div><div class="sub" id="k-q-s">&nbsp;</div></div>
+    <div class="k"><div class="lab">Parts this shift</div><div class="big i" id="k-parts">&mdash;</div><div class="sub" id="k-parts-s">&nbsp;</div></div>
+  </div>
+
+  <div class="mw" id="mw"></div>
+
+  <div class="right">
+    <div class="p">
+      <h2>Machine status</h2>
+      <div class="ms" id="ms"></div>
+    </div>
+    <div class="p">
+      <h2>Downtime analysis</h2>
+      <div class="bars" id="dt"></div>
+      <div class="blocked" id="dt-note"></div>
+    </div>
+    <div class="p">
+      <h2>Alerts</h2>
+      <div class="al" id="al"></div>
+    </div>
+  </div>
+
+  <div class="bot">
+    <div class="p">
+      <h2>Top losses &middot; this shift</h2>
+      <div class="bars" id="tl"></div>
+    </div>
+    <div class="p">
+      <h2>Utilisation trend &middot; last 7 days</h2>
+      <div class="trend" id="tr"></div>
+    </div>
+    <div class="p">
+      <h2>By shift &middot; today</h2>
+      <div class="sh3" id="bs"></div>
+    </div>
+  </div>
+</main>
+
+<div class="foot">
+  <span id="f-win">&mdash;</span>
+  <span id="f-note"></span>
+  <span class="r">Gamavis Software Solutions &middot; live from the Mazak controls via MTConnect</span>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  };
+
+  /* A figure is either a number or a dash. There is no third option. */
+  function pct(v) { return (v === null || v === undefined) ? null : v; }
+  function band(v) { return v === null ? 'na' : (v >= 80 ? 'g' : (v >= 60 ? 'w' : 'b')); }
+  function dur(s) {
+    s = Math.max(0, Math.round(s || 0));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h ? (h + 'h ' + String(m).padStart(2, '0') + 'm') : (m + 'm');
+  }
+  function hms(s) {
+    s = Math.max(0, Math.round(s || 0));
+    return String(Math.floor(s / 3600)).padStart(2, '0') + ':' +
+           String(Math.floor((s % 3600) / 60)).padStart(2, '0') + ':' +
+           String(s % 60).padStart(2, '0');
+  }
+  function ago(iso) {
+    if (!iso) return '\u2014';
+    var s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+    if (s < 60) return s + 's ago';
+    if (s < 3600) return Math.round(s / 60) + 'm ago';
+    return Math.round(s / 3600) + 'h ago';
+  }
+  function setBig(el, v, suffix) {
+    var p = pct(v);
+    el.className = 'big ' + band(p);
+    el.innerHTML = p === null ? '&mdash;' : (p + (suffix || '<small style="font-size:.45em">%</small>'));
+  }
+
+  var LOSS_COLOURS = ['#ff3b4e','#ffb020','#ffd93d','#39a7ff','#a06bff','#1fd65f','#ff7ab0','#5ad1c6'];
+
+  function render(d) {
+    /* ---- header ---- */
+    $('h-shift').textContent = d.window.label;
+    var now = new Date(d.now);
+    $('h-date').textContent = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    $('h-time').textContent = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    $('h-dot').className = 'dot' + (d.feed.online ? '' : ' off');
+    $('h-live').textContent = d.feed.online ? 'LIVE' : 'FEED DOWN';
+
+    /* ---- headline figures ---- */
+    setBig($('k-oee'), d.oee.oee);
+    setBig($('k-a'), d.oee.availability);
+    setBig($('k-p'), d.oee.performance);
+    setBig($('k-q'), d.oee.quality);
+
+    $('k-oee-s').textContent = d.oee.oee === null ? 'Needs performance + quality' : 'Availability \u00d7 Performance \u00d7 Quality';
+    $('k-a-s').textContent = 'Spindle running vs recorded';
+    $('k-p-s').textContent = d.oee.performance === null ? 'Needs standard cycle time' : 'Actual vs standard cycle';
+    $('k-q-s').textContent = d.oee.quality === null ? 'Needs operator entry' : (d.production.good + ' good / ' + d.production.reject + ' reject');
+
+    $('k-parts').textContent = d.production.actual;
+    $('k-parts-s').textContent = d.production.planned === null
+      ? 'Counted by the control \u00b7 no target set'
+      : ('Target ' + d.production.planned);
+
+    /* ---- machine strip ---- */
+    var cls = { RUNNING: 'run', IDLE: 'idle', DOWN: 'down', OFFLINE: 'off', 'NO DATA': 'off' };
+    var colr = { RUNNING: 'g', IDLE: 'w', DOWN: 'b', OFFLINE: 'na', 'NO DATA': 'na' };
+    $('mw').style.gridTemplateRows = 'repeat(' + d.machines.length + ',1fr)';
+    $('mw').innerHTML = d.machines.map(function (m) {
+      return '<div class="m ' + (cls[m.status] || 'off') + '">' +
+        '<div><div class="nm">' + esc(m.label) + '</div>' +
+          '<div class="st ' + (colr[m.status] || 'na') + '">' + esc(m.status) + '</div></div>' +
+        '<div class="cell"><div class="l">Part</div><div class="v sm">' +
+          (m.part ? esc(m.part) : '<span class="na">not named</span>') + '</div></div>' +
+        '<div class="cell"><div class="l">Programme</div><div class="v sm">' +
+          (m.program ? esc(m.program) : '<span class="na">\u2014</span>') + '</div></div>' +
+        '<div class="cell"><div class="l">Availability</div><div class="v ' + band(m.availability) + '">' +
+          (m.availability === null ? '\u2014' : m.availability + '%') + '</div></div>' +
+        '<div class="cell"><div class="l">Running / Down</div><div class="v">' +
+          '<span class="g">' + dur(m.runSeconds) + '</span> <span class="na">/</span> ' +
+          '<span class="' + (m.downSeconds > m.runSeconds ? 'b' : 'w') + '">' + dur(m.downSeconds) + '</span>' +
+        '</div></div>' +
+      '</div>';
+    }).join('');
+
+    /* ---- machine status list ---- */
+    $('ms').innerHTML = d.machines.map(function (m) {
+      var c = { RUNNING: 'var(--good)', IDLE: 'var(--warn)', DOWN: 'var(--bad)' }[m.status] || 'var(--idle)';
+      return '<div class="msr">' +
+        '<div class="n"><span class="dot" style="background:' + c + ';box-shadow:0 0 .8vh ' + c + '"></span>' + esc(m.label) + '</div>' +
+        '<div class="' + (colr[m.status] || 'na') + '" style="font-size:1.6vh;font-weight:700">' + esc(m.status) + '</div>' +
+        '<div class="pct ' + band(m.availability) + '">' + (m.availability === null ? '\u2014' : m.availability + '%') + '</div>' +
+      '</div>';
+    }).join('');
+
+    /* ---- downtime + top losses ---- */
+    var tot = d.downtime.totalSeconds;
+    function bars(list, into, max) {
+      var el = $(into);
+      if (!list.length) { el.innerHTML = '<div class="bar"><div class="t na">No stops recorded</div></div>'; return; }
+      el.innerHTML = list.slice(0, max).map(function (r, i) {
+        var c = r.code === 'UNASSIGNED' ? '#55637a' : LOSS_COLOURS[i % LOSS_COLOURS.length];
+        return '<div class="bar">' +
+          '<div class="t">' + esc(r.label) + '</div>' +
+          '<div class="track"><div class="fill" style="width:' + Math.max(1.5, r.pct) + '%;background:' + c + '"></div></div>' +
+          '<div class="pc">' + r.pct + '%</div>' +
+        '</div>';
+      }).join('');
+    }
+    bars(d.downtime.reasons, 'dt', 6);
+    $('dt-note').textContent = 'Total ' + hms(tot) +
+      (d.downtime.reasons.some(function (r) { return r.code === 'UNASSIGNED'; })
+        ? ' \u00b7 stops with no reason need the operator terminal' : '');
+
+    $('tl').innerHTML = d.downtime.reasons.length
+      ? d.downtime.reasons.slice(0, 6).map(function (r, i) {
+          var c = r.code === 'UNASSIGNED' ? '#55637a' : LOSS_COLOURS[i % LOSS_COLOURS.length];
+          return '<div class="bar">' +
+            '<div class="t">' + esc(r.label) + '</div>' +
+            '<div class="track"><div class="fill" style="width:' + Math.max(1.5, r.pct) + '%;background:' + c + '"></div></div>' +
+            '<div class="pc">' + hms(r.seconds) + '</div>' +
+          '</div>';
+        }).join('')
+      : '<div class="bar"><div class="t na">No stops this shift</div></div>';
+
+    /* ---- alerts ---- */
+    $('al').innerHTML = d.alerts.length
+      ? d.alerts.slice(0, 7).map(function (a) {
+          var bad = a.severity === 'FAULT';
+          return '<div class="alr">' +
+            '<div class="ic ' + (bad ? 'b' : 'w') + '">' + (bad ? '\u25c6' : '\u25b2') + '</div>' +
+            '<div class="tx"><div class="tt">' +
+              (a.text ? esc(a.text) : esc(a.subsystem.replace(/_/g, ' ')) + (a.code ? ' \u00b7 code ' + esc(a.code) : '')) +
+            '</div><div class="mt">' + esc(a.machine) +
+              (a.text && a.code ? ' \u00b7 code ' + esc(a.code) : '') + '</div></div>' +
+            '<div class="tm">' + ago(a.at) + '</div>' +
+          '</div>';
+        }).join('')
+      : '<div class="alr"><div class="ic g">\u25cf</div><div class="tx"><div class="tt">All clear</div>' +
+        '<div class="mt">No active fault or warning</div></div></div>';
+
+    /* ---- 7 day trend ---- */
+    $('tr').innerHTML = d.trend.map(function (t) {
+      var h = t.pct === null ? 0 : t.pct;
+      return '<div class="tcol">' +
+        '<div class="tv ' + band(t.pct) + '">' + (t.pct === null ? '\u2014' : t.pct + '%') + '</div>' +
+        '<div class="tb" style="height:' + Math.max(1, h) + '%"></div>' +
+        '<div class="td">' + esc(t.day) + '</div>' +
+      '</div>';
+    }).join('');
+
+    /* ---- by shift ---- */
+    $('bs').innerHTML = d.byShift.map(function (s) {
+      var h = s.pct === null ? 0 : s.pct;
+      var c = s.pct === null ? '#2a3546' : (s.pct >= 80 ? 'var(--good)' : (s.pct >= 60 ? 'var(--warn)' : 'var(--bad)'));
+      return '<div class="shc' + (s.current ? ' cur' : '') + '">' +
+        '<div class="sv ' + band(s.pct) + '">' + (s.pct === null ? '\u2014' : s.pct + '%') + '</div>' +
+        '<div class="sb" style="height:' + Math.max(1, h) + '%;background:' + c + '"></div>' +
+        '<div class="sd">' + esc(s.code) + ' \u00b7 ' + esc(s.from) + '</div>' +
+      '</div>';
+    }).join('');
+
+    /* ---- footer ---- */
+    var f = new Date(d.window.from), t2 = new Date(d.window.to);
+    var hm = function (x) { return x.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); };
+    $('f-win').textContent = d.window.label + ' \u00b7 ' + hm(f) + ' to ' + hm(t2);
+    $('f-note').textContent = d.oee.blocked.join('  \u00b7  ');
+  }
+
+  var fails = 0;
+  function tick() {
+    fetch('wall.php', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) { throw new Error(d.error || 'bad payload'); }
+        fails = 0; render(d);
+      })
+      .catch(function () {
+        fails++;
+        /* Say so on the screen rather than leaving stale numbers up. */
+        if (fails >= 2) {
+          $('h-dot').className = 'dot off';
+          $('h-live').textContent = 'NO CONNECTION';
+        }
+      });
+  }
+  tick();
+  setInterval(tick, 15000);
+  /* a wall display runs for months - reload nightly so a leak never matters */
+  setTimeout(function () { location.reload(); }, 6 * 3600 * 1000);
+})();
+</script>
+</body>
+</html>

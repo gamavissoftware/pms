@@ -49,8 +49,8 @@ const JUNK_IS = 'M8013EW237N';
 
 function gv_labels() {
     return array(
-        'M8013EW237N' => array('VMC-01', 'Machine 01'),
-        'M8017C8246N' => array('VMC-02', 'Machine 02'),
+        'M8013EW237N' => array('HSM01', 'Mazak VMC · Bay 2'),
+        'M8017C8246N' => array('HSM02', 'Mazak VMC · Bay 2'),
     );
 }
 
@@ -179,6 +179,95 @@ function part_map() {
         }
     }
     return $out;
+}
+
+/* ------------------------------------------------- state chatter filter
+ *
+ * A control flicks between READY and ACTIVE many times a minute while an
+ * operator jogs, single-blocks or feed-holds. HSM02 produced 132 separate
+ * "cutting" intervals averaging 31 seconds in a day. Counting each of those
+ * as a run makes utilisation meaningless and the timeline unreadable.
+ *
+ * Anything shorter than MIN_STATE_SECONDS is therefore not treated as a state
+ * of its own. It is ABSORBED into the state next to it rather than dropped,
+ * so the total still adds up to the elapsed time - only the flicker goes.
+ * Preference is to fold a short run into the state that preceded it, which is
+ * what an operator would say happened: the machine never really left it.
+ */
+const MIN_STATE_SECONDS = 30;
+
+/**
+ * $iv is a time-ordered list of array('state'=>s, 'start'=>epoch, 'end'=>epoch).
+ * Returns the same shape with no run shorter than $min, and the same total span.
+ */
+function gv_smooth(array $iv, $min = MIN_STATE_SECONDS) {
+    if (count($iv) < 2) { return $iv; }
+
+    $merge = function ($list) {                 /* join neighbours of equal state */
+        $out = array();
+        foreach ($list as $r) {
+            $n = count($out);
+            if ($n && $out[$n-1]['state'] === $r['state'] && $out[$n-1]['end'] >= $r['start']) {
+                $out[$n-1]['end'] = max($out[$n-1]['end'], $r['end']);
+            } else { $out[] = $r; }
+        }
+        return $out;
+    };
+
+    $iv = $merge($iv);
+    $guard = 0;
+    while (count($iv) > 1 && $guard++ < 5000) {
+        /* shortest run still under the threshold */
+        $worst = -1; $worstLen = $min;
+        foreach ($iv as $k => $r) {
+            $len = $r['end'] - $r['start'];
+            if ($len < $worstLen) { $worstLen = $len; $worst = $k; }
+        }
+        if ($worst < 0) { break; }              /* nothing left under the threshold */
+
+        /* hand its time to the run before it, or to the one after if it is first */
+        if ($worst > 0)                  { $iv[$worst-1]['end']   = $iv[$worst]['end']; }
+        elseif (isset($iv[$worst+1]))    { $iv[$worst+1]['start'] = $iv[$worst]['start']; }
+        else                             { break; }
+        array_splice($iv, $worst, 1);
+        $iv = $merge($iv);
+    }
+    return $iv;
+}
+
+/** The shifts from the master, as array(code, from, to) with from/to as "HH:MM". */
+function gv_shifts() {
+    $out = array();
+    foreach (gv_master()['shifts'] as $sh) {
+        if (!empty($sh['code']) && !empty($sh['from']) && !empty($sh['to'])) {
+            $out[] = array('code' => $sh['code'], 'from' => $sh['from'], 'to' => $sh['to']);
+        }
+    }
+    return $out;
+}
+
+/**
+ * Which shift a moment falls in, and the clock window of that shift on the day
+ * it belongs to. A shift that crosses midnight belongs to the day it STARTED -
+ * C shift at 01:00 on the 5th is the 4th's night shift, and a report that puts
+ * it on the 5th splits one night's work across two rows.
+ */
+function gv_shift_at($epoch) {
+    $hm = date('H:i', $epoch);
+    foreach (gv_shifts() as $sh) {
+        $crosses = ($sh['from'] >= $sh['to']);
+        $in = $crosses ? ($hm >= $sh['from'] || $hm < $sh['to'])
+                       : ($hm >= $sh['from'] && $hm < $sh['to']);
+        if (!$in) { continue; }
+        $startDay = ($crosses && $hm < $sh['to']) ? date('Y-m-d', $epoch - 86400)
+                                                  : date('Y-m-d', $epoch);
+        $from = strtotime($startDay . ' ' . $sh['from']);
+        $to   = $from + (($crosses ? (24 * 3600) : 0)
+                 + strtotime('1970-01-01 ' . $sh['to'] . ' UTC')
+                 - strtotime('1970-01-01 ' . $sh['from'] . ' UTC'));
+        return array('code' => $sh['code'], 'day' => $startDay, 'from' => $from, 'to' => $to);
+    }
+    return null;
 }
 
 /**

@@ -172,9 +172,19 @@ function parseStreams(doc: any, dict: Map<string, DeviceInfo>): StreamParse {
             if (!seq) continue;
 
             let val: string;
+            let message: string | null = null;
             if (isCondition) {
-              // For conditions the element name IS the state.
+              // For conditions the element name IS the state - <Fault>, <Warning>.
+              // The control's own alarm wording is the element's TEXT, and it was
+              // being thrown away here, which is why the dashboard could only ever
+              // show "FAULT / PRESSURE / 202" and never "AIR PRESSURE DROP".
               val = CONDITION_STATES.has(tag) ? tag.toUpperCase() : String(el['#text'] ?? tag).trim();
+              const body = el['#text'];
+              if (body !== undefined && body !== null) {
+                const t = String(body).trim();
+                // Do not repeat the state back as its own description.
+                if (t && t.toUpperCase() !== val) { message = t.slice(0, 255); }
+              }
             } else {
               const text = el['#text'];
               val = text === undefined || text === null ? 'UNAVAILABLE' : String(text).trim();
@@ -196,6 +206,7 @@ function parseStreams(doc: any, dict: Map<string, DeviceInfo>): StreamParse {
               value: val,
               nativeCode: isCondition ? (el['@_nativeCode'] ?? null) : null,
               nativeSeverity: isCondition ? (el['@_nativeSeverity'] ?? null) : null,
+              message,
             });
           }
         }

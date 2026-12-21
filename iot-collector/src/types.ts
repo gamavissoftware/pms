@@ -15,6 +15,7 @@ export interface Reading {
   value: string;         // always a string on the wire; numbers parsed server-side
   nativeCode: string | null;     // CONDITION only - Mazak alarm number
   nativeSeverity: string | null; // CONDITION only
+  message: string | null;        // CONDITION only - the control's alarm wording
 }
 
 /** One entry of the data dictionary built from /probe. */

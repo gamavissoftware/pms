@@ -102,6 +102,7 @@ class Iot_model extends CI_Model
                     $this->db->escape(substr((string) $r['value'], 0, 255)),
                     $num === NULL ? 'NULL' : $num,
                     $this->db->escape($this->nullable($r, 'nativeCode', 32)),
+                    $this->db->escape($this->nullable($r, 'message', 255)),
                     $this->db->escape($this->nullable($r, 'nativeSeverity', 16)),
                     $this->db->escape($now),
                 )) . ')';
@@ -110,7 +111,7 @@ class Iot_model extends CI_Model
             $sql = 'INSERT IGNORE INTO iot_event
                     (machine_id, instance_id, seq, ts, item_id, item_name, category,
                      type, sub_type, component, value_text, value_num, native_code,
-                     severity, created_at)
+                     message, severity, created_at)
                     VALUES ' . implode(',', $values);
 
             $this->db->query($sql);
@@ -148,19 +149,23 @@ class Iot_model extends CI_Model
                     $this->db->escape($this->nullable($r, 'subType', 32)),
                     $this->db->escape(substr((string) $r['value'], 0, 255)),
                     $num === NULL ? 'NULL' : $num,
+                    $this->db->escape($this->nullable($r, 'nativeCode', 32)),
+                    $this->db->escape($this->nullable($r, 'message', 255)),
                     $this->db->escape($this->to_mysql_ts($r['ts'])),
                 )) . ')';
             }
 
             $sql = 'INSERT INTO iot_current
                     (machine_id, item_id, item_name, category, type, sub_type,
-                     value_text, value_num, ts)
+                     value_text, value_num, native_code, message, ts)
                     VALUES ' . implode(',', $values) . '
                     ON DUPLICATE KEY UPDATE
-                      value_text = IF(VALUES(ts) >= iot_current.ts, VALUES(value_text), iot_current.value_text),
-                      value_num  = IF(VALUES(ts) >= iot_current.ts, VALUES(value_num),  iot_current.value_num),
-                      item_name  = IF(VALUES(ts) >= iot_current.ts, VALUES(item_name),  iot_current.item_name),
-                      ts         = GREATEST(iot_current.ts, VALUES(ts))';
+                      value_text  = IF(VALUES(ts) >= iot_current.ts, VALUES(value_text),  iot_current.value_text),
+                      value_num   = IF(VALUES(ts) >= iot_current.ts, VALUES(value_num),   iot_current.value_num),
+                      item_name   = IF(VALUES(ts) >= iot_current.ts, VALUES(item_name),   iot_current.item_name),
+                      native_code = IF(VALUES(ts) >= iot_current.ts, VALUES(native_code), iot_current.native_code),
+                      message     = IF(VALUES(ts) >= iot_current.ts, VALUES(message),     iot_current.message),
+                      ts          = GREATEST(iot_current.ts, VALUES(ts))';
 
             $this->db->query($sql);
         }

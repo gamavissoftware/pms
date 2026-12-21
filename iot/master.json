@@ -39,13 +39,13 @@
   ],
   "machines": {
     "M8013EW237N": {
-      "name": "VMC-01",
+      "name": "HSM01",
       "model": "",
       "location": "Bay 2",
       "plannedHoursPerDay": null
     },
     "M8017C8246N": {
-      "name": "VMC-02",
+      "name": "HSM02",
       "model": "",
       "location": "Bay 2",
       "plannedHoursPerDay": null

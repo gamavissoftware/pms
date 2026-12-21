@@ -125,20 +125,45 @@ $ID2LABEL = gv_id_labels($cn);
 
 /* ------------------------------------------------- today's state totals */
 
-function state_totals($cn, $ids, $fromS, $toS) {
-    $in = implode(',', $ids);
-    $tl = array(); $tot = array();
+/**
+ * Smoothed state intervals for one machine, clipped to [$fromE, $toE].
+ *
+ * The window is widened before smoothing and clipped after, so a run that
+ * straddles the window edge is judged on its real length. Clipping first
+ * would chop a two-hour run down to ten seconds at midnight and the chatter
+ * filter would then throw the whole thing away.
+ */
+function state_intervals($cn, $ids, $fromE, $toE) {
+    $in   = implode(',', $ids);
+    $back = sql_utc($fromE - 2 * 86400);
     $q = $cn->query("SELECT state, started_at, ended_at FROM iot_state
-                     WHERE machine_id IN ($in) AND (ended_at IS NULL OR ended_at >= '$fromS')
+                     WHERE machine_id IN ($in) AND (ended_at IS NULL OR ended_at >= '$back')
                      ORDER BY started_at ASC");
-    while ($s = $q->fetch_assoc()) {
-        $st = max(ts_utc($s['started_at']), ts_utc($fromS));
-        $en = $s['ended_at'] === null ? ts_utc($toS) : ts_utc($s['ended_at']);
+    $raw = array();
+    while ($r = $q->fetch_assoc()) {
+        $st = ts_utc($r['started_at']);
+        $en = $r['ended_at'] === null ? $toE : ts_utc($r['ended_at']);
         if ($en <= $st) { continue; }
-        $secs = $en - $st;
-        $tot[$s['state']] = (isset($tot[$s['state']]) ? $tot[$s['state']] : 0) + $secs;
-        $tl[] = array('state' => $s['state'], 'start' => date('c', $st),
-                      'seconds' => $secs, 'open' => $s['ended_at'] === null);
+        $raw[] = array('state' => $r['state'], 'start' => $st, 'end' => $en);
+    }
+    $out = array();
+    foreach (gv_smooth($raw) as $r) {
+        $a = max($r['start'], $fromE);
+        $b = min($r['end'], $toE);
+        if ($b > $a) {
+            $out[] = array('state' => $r['state'], 'start' => $a, 'end' => $b,
+                           'seconds' => $b - $a, 'open' => $r['end'] >= $toE);
+        }
+    }
+    return $out;
+}
+
+function state_totals($cn, $ids, $fromS, $toS) {
+    $tl = array(); $tot = array();
+    foreach (state_intervals($cn, $ids, ts_utc($fromS), ts_utc($toS)) as $r) {
+        $tot[$r['state']] = (isset($tot[$r['state']]) ? $tot[$r['state']] : 0) + $r['seconds'];
+        $tl[] = array('state' => $r['state'], 'start' => date('c', $r['start']),
+                      'seconds' => $r['seconds'], 'open' => $r['open']);
     }
     return array($tot, $tl);
 }
@@ -376,14 +401,9 @@ if ($view === 'utilisation') {
          * 1.2% when the machine had actually cut for most of the time it was
          * reporting. Fetch the intervals and apportion them by day.
          */
-        $q = $cn->query("SELECT state, started_at, ended_at FROM iot_state
-                         WHERE machine_id IN ($in)
-                           AND (ended_at IS NULL OR ended_at >= '$sinceU')
-                         ORDER BY started_at ASC");
-        while ($r = $q->fetch_assoc()) {
-            $st = ts_utc($r['started_at']);
-            $en = $r['ended_at'] === null ? $tEnd : ts_utc($r['ended_at']);
-            if ($en <= $st) { continue; }
+        foreach (state_intervals($cn, $g['ids'], $sinceE, $tEnd) as $r) {
+            $st = $r['start'];
+            $en = $r['end'];
             $cursor = $st;
             while ($cursor < $en) {
                 $dayKey   = date('Y-m-d', $cursor);
