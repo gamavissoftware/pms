@@ -17,7 +17,11 @@
    --------------------------------------------------------------------------- */
 :root{
   --bg:#070b13; --panel:#0e1623; --panel2:#121d2e; --rule:#1e2b3e; --ink:#e9f1fc;
-  --mut:#7e8fa8; --dim:#56657d;
+  /* --dim measured 3.07:1 on the panels, under the 4.5:1 it needs at 11.5px,
+     and it carries every card sub-label on the page. Both tiers move up one
+     step: the hierarchy is kept, and both now clear the threshold
+     (--mut 7.1:1, --dim 5.5:1 against --panel). */
+  --mut:#94a3bb; --dim:#7e8fa8;
   --good:#1fd65f; --warn:#ffb020; --bad:#ff3b4e; --info:#39a7ff; --vio:#a06bff; --teal:#2fd4c4;
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -82,7 +86,7 @@ tbody tr:hover{background:#101b2a}
 .pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:10.5px;font-weight:700;letter-spacing:.05em}
 .p-run{background:rgba(31,214,95,.15);color:var(--good)}
 .p-idle{background:rgba(255,176,32,.15);color:var(--warn)}
-.p-down{background:rgba(255,59,78,.15);color:var(--bad)}
+.p-down{background:rgba(255,100,112,.12);color:#ff6470}
 .p-off{background:rgba(126,143,168,.15);color:var(--mut)}
 
 .scroll{max-height:430px;overflow:auto}
@@ -244,7 +248,7 @@ svg{display:block;overflow:visible}
     [0, 25, 50, 75, 100].forEach(function (p) {
       var v = maxY * p / 100, y = Y(v);
       g += '<line x1="' + pl + '" y1="' + y + '" x2="' + (W - pr) + '" y2="' + y + '" stroke="#16222f" stroke-width="1"/>' +
-           '<text x="' + (pl - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="#56657d" font-size="11">' +
+           '<text x="' + (pl - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="#7e8fa8" font-size="11">' +
              Math.round(v) + (opts.unit || '') + '</text>';
     });
     series.forEach(function (s, si) {
@@ -270,7 +274,7 @@ svg{display:block;overflow:visible}
     });
     labels.forEach(function (l, i) {
       if (n > 14 && i % Math.ceil(n / 10) !== 0) return;
-      g += '<text x="' + X(i) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#56657d" font-size="11">' + esc(l) + '</text>';
+      g += '<text x="' + X(i) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#7e8fa8" font-size="11">' + esc(l) + '</text>';
     });
     g += '</svg>';
     var leg = series.map(function (s, si) {
@@ -292,7 +296,7 @@ svg{display:block;overflow:visible}
     [0, .25, .5, .75, 1].forEach(function (p) {
       var y = pt + ih - ih * p;
       g += '<line x1="' + pl + '" y1="' + y + '" x2="' + (W - pr) + '" y2="' + y + '" stroke="#16222f"/>' +
-           '<text x="' + (pl - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="#56657d" font-size="11">' +
+           '<text x="' + (pl - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="#7e8fa8" font-size="11">' +
              Math.round(maxT * p / 3600) + 'h</text>';
     });
     days.forEach(function (d, i) {
@@ -304,7 +308,7 @@ svg{display:block;overflow:visible}
              ' data-tip="' + esc('<b>' + dayLabel(d.day) + '</b>' + k + ': ' + dur(v)) + '"/>';
       });
       if (n <= 16 || i % Math.ceil(n / 10) === 0)
-        g += '<text x="' + (x + bw / 2) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#56657d" font-size="11">' +
+        g += '<text x="' + (x + bw / 2) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#7e8fa8" font-size="11">' +
              esc(dayLabel(d.day)) + '</text>';
     });
     g += '</svg>';
@@ -323,7 +327,7 @@ svg{display:block;overflow:visible}
     [0, .5, 1].forEach(function (p) {
       var y = pt + ih - ih * p;
       g += '<line x1="' + pl + '" y1="' + y + '" x2="' + (W - pr) + '" y2="' + y + '" stroke="#16222f"/>' +
-           '<text x="' + (pl - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="#56657d" font-size="11">' +
+           '<text x="' + (pl - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="#7e8fa8" font-size="11">' +
              Math.round(max * p) + '</text>';
     });
     values.forEach(function (v, i) {
@@ -332,7 +336,7 @@ svg{display:block;overflow:visible}
            '" rx="3" fill="' + colour + '" data-tip="' + esc('<b>' + labels[i] + '</b>' + v + (unit || '')) + '"/>';
       if (v) g += '<text x="' + (x + bw / 2) + '" y="' + (y - 6) + '" text-anchor="middle" fill="#b6c4d6" font-size="11" font-weight="700">' + v + '</text>';
       if (n <= 16 || i % Math.ceil(n / 10) === 0)
-        g += '<text x="' + (x + bw / 2) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#56657d" font-size="11">' + esc(labels[i]) + '</text>';
+        g += '<text x="' + (x + bw / 2) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#7e8fa8" font-size="11">' + esc(labels[i]) + '</text>';
     });
     return g + '</svg>';
   }

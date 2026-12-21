@@ -15,12 +15,20 @@
 
 
 *{box-sizing:border-box}
+/* Dark shop-floor theme, sharing its palette with wall.html and dash.html
+   so the TV, the analytics screens and this page read as one system.
+   The variable NAMES are unchanged, so every rule and every inline style
+   that referenced them follows automatically. */
 :root{
- --bg:#F3F5F7;--card:#FFF;--ink:#16324F;--ink2:#46545F;--mut:#7B8894;--rule:#E4E8EC;--rule2:#D2D9DF;
- --navy:#16324F;--navy-d:#0E1D2E;--side:#101F31;--bronze:#C08F42;--ring-bg:#E6EBEF;
- --s-run:#147A4C;--s-idle:#DDA02A;--s-alarm:#C0392B;--s-setup:#6246A8;--s-off:#78848C;
- --s-run-b:#E3F0EA;--s-idle-b:#FAF0DC;--s-alarm-b:#F8E5E2;--s-setup-b:#ECE8F7;--s-off-b:#EDF0F2;
- --sh:0 1px 2px rgba(16,31,49,.05),0 6px 18px -10px rgba(16,31,49,.18);}
+ color-scheme:dark;
+ --bg:#070b13;--card:#0e1623;--ink:#e9f1fc;--ink2:#b6c4d6;--mut:#7e8fa8;--rule:#1e2b3e;--rule2:#2b3b53;
+ --navy:#39a7ff;--navy-d:#0b1118;--side:#0a1018;--bronze:#ffb020;--ring-bg:#1a2535;
+ --s-run:#1fd65f;--s-idle:#ffb020;--s-alarm:#ff6470;--s-setup:#b388ff;--s-off:#8491a8;
+ /* tints: on a dark ground a pill reads as coloured text on a wash of its
+    own hue, not as white text on a saturated block */
+ --s-run-b:rgba(31,214,95,.14);--s-idle-b:rgba(255,176,32,.14);--s-alarm-b:rgba(255,100,112,.12);
+ --s-setup-b:rgba(179,136,255,.12);--s-off-b:rgba(132,145,168,.14);
+ --sh:0 1px 2px rgba(0,0,0,.4),0 10px 26px -14px rgba(0,0,0,.8);}
 html,body{margin:0;padding:0;height:100%}
 body{background:var(--bg);color:var(--ink);font-family:Lexend,system-ui,sans-serif;font-size:14px;
  line-height:1.45;-webkit-font-smoothing:antialiased}
@@ -167,7 +175,7 @@ text.rl{font-family:Lexend,sans-serif;font-size:8.5px;fill:var(--mut);letter-spa
 .rt button.sel{background:var(--s-idle-b);border-color:var(--s-idle);color:var(--s-idle)}
 .rt button small{display:block;font-weight:400;color:var(--mut);font-size:.68rem;margin-top:2px}
 
-.note{background:#FBF4E6;border:1px solid #E8D5AE;border-left:3px solid var(--bronze);border-radius:7px;
+.note{background:rgba(255,176,32,.07);border:1px solid rgba(255,176,32,.22);border-left:3px solid var(--bronze);border-radius:7px;
  padding:13px 16px;margin-top:16px;font-size:.81rem;color:var(--ink2);line-height:1.55}
 .note b{color:var(--ink)} .note .l{font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;
  color:var(--bronze);font-weight:700;display:block;margin-bottom:5px}
@@ -175,6 +183,19 @@ text.rl{font-family:Lexend,sans-serif;font-size:8.5px;fill:var(--mut);letter-spa
  padding:2px 6px;border-radius:3px;background:var(--s-setup-b);color:var(--s-setup);margin-left:7px;vertical-align:middle}
 @media(max-width:860px){aside{position:fixed;left:-224px;z-index:20;transition:left .2s}
  aside.open{left:0} .burger{display:inline-flex!important}}
+/* Form controls: color-scheme alone gives the browser's grey boxes,
+   which sit oddly against the panels. */
+input,select,textarea{background:#0a121d;color:var(--ink);border:1px solid var(--rule);
+ border-radius:8px;font:inherit}
+input::placeholder{color:#5d6d85}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--bronze);outline-offset:-1px;
+ border-color:var(--bronze)}
+select option{background:#0e1623;color:var(--ink)}
+a{color:var(--navy)}
+::-webkit-scrollbar{width:11px;height:11px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:#243349;border-radius:6px;border:2px solid var(--bg)}
+::-webkit-scrollbar-thumb:hover{background:#31455f}
 .burger{display:none;appearance:none;border:1px solid var(--rule2);background:var(--card);border-radius:6px;
  padding:6px 9px;font-size:1rem;cursor:pointer;color:var(--ink)}
 </style></head><body>
@@ -381,12 +402,17 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
     return Math.round(s / 3600) + 'h ago';
   }
 
+  /* Same thresholds as wall.html and dash.html: 80+ good, 60+ warn, below bad. */
+  function bandCol(v) {
+    return (v === null || v === undefined) ? 'var(--s-off)'
+         : (v >= 80 ? 'var(--s-run)' : (v >= 60 ? 'var(--s-idle)' : 'var(--s-alarm)'));
+  }
   function ring(pct) {
     var p = (pct === null || pct === undefined) ? 0 : Math.max(0, Math.min(100, pct));
     var label = (pct === null || pct === undefined) ? '—' : Math.round(pct) + '%';
     return '<svg viewBox="0 0 116 116" width="116" height="116" class="ring">' +
       '<circle cx="58" cy="58" r="52.5" fill="none" stroke="var(--ring-bg)" stroke-width="11"/>' +
-      '<circle cx="58" cy="58" r="52.5" fill="none" stroke="var(--navy)" stroke-width="11" ' +
+      '<circle cx="58" cy="58" r="52.5" fill="none" stroke="' + bandCol(pct) + '" stroke-width="11" ' +
         'stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' +
         (C * (1 - p / 100)).toFixed(1) + '" transform="rotate(-90 58 58)"/>' +
       '<text x="58" y="57" text-anchor="middle" font-size="22" font-weight="700" fill="var(--ink)">' +
@@ -433,8 +459,8 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
       '<div class="ring-row">' + ring(av) +
        '<div class="apq">' +
         '<div class="r"><span class="n">Availability</span><div class="bar"><span style="width:' +
-          (av === null ? 0 : av) + '%;background:var(--navy);height:7px"></span></div><b>' +
-          (av === null ? '—' : av + '%') + '</b></div>' +
+          (av === null ? 0 : av) + '%;background:' + bandCol(av) + ';height:7px"></span></div><b style="color:' +
+          bandCol(av) + '">' + (av === null ? '—' : av + '%') + '</b></div>' +
         '<div class="r"><span class="n">Performance</span><div class="bar"><span style="width:0;height:7px"></span></div><b style="color:var(--mut)">\u2014</b></div>' +
         '<div class="r"><span class="n">Quality</span><div class="bar"><span style="width:0;height:7px"></span></div><b style="color:var(--mut)">\u2014</b></div>' +
         '<div class="sb" style="margin-top:4px">Performance and quality need operator input</div>' +
@@ -480,8 +506,8 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
       '</div>' +
 
       (m.partCounter && m.partCounter.note
-        ? '<div class="bd" style="padding:9px 12px;background:#fffbea;border-top:1px solid #f0e2b0">' +
-          '<span class="sb" style="color:#8a6d1f">Part count \u00b7 ' + esc(m.partCounter.note) + '</span></div>'
+        ? '<div class="bd" style="padding:9px 12px;background:rgba(255,176,32,.09);border-top:1px solid rgba(255,176,32,.25)">' +
+          '<span class="sb" style="color:var(--s-idle)">Part count \u00b7 ' + esc(m.partCounter.note) + '</span></div>'
         : '') +
       (alarmBits ? '<div style="margin-top:10px">' + alarmBits + '</div>' : '') +
       '<div class="bd">' + timeline(m.timeline) + '</div></div>';
@@ -492,6 +518,7 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
     var p = d.plant, c = d.collector;
 
     $('ov-util').innerHTML = (p.availability === null ? '—' : p.availability) + '<small>%</small>';
+    $('ov-util').style.color = bandCol(p.availability);
     $('ov-running').textContent = p.running + ' / ' + p.machines;
     $('ov-runtime').textContent = dur(p.runSeconds);
 
@@ -499,7 +526,7 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
     $('ov-parts-d').textContent = p.partCountersMoving
       ? "From the control's part counter"
       : 'Counters have not moved \u2014 see each machine';
-    $('ov-parts-d').style.color = p.partCountersMoving ? '' : '#8a6d1f';
+    $('ov-parts-d').style.color = p.partCountersMoving ? '' : 'var(--s-idle)';
 
     var alarms = d.machines.reduce(function (a, m) { return a + (m.alarms ? m.alarms.length : 0); }, 0);
     $('ov-alarms').textContent = alarms;
@@ -663,7 +690,7 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
            '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>';
       sr.data.forEach(function (v, i) {
         if (v === null || v === undefined) return;
-        g += '<circle cx="' + X(i) + '" cy="' + Y(v) + '" r="4" fill="#fff" stroke="' + col + '" stroke-width="2.4">' +
+        g += '<circle cx="' + X(i) + '" cy="' + Y(v) + '" r="4" fill="var(--card)" stroke="' + col + '" stroke-width="2.4">' +
              '<title>' + esc(labels[i] + ' \u00b7 ' + sr.name + ': ' + v + (unit || '')) + '</title></circle>';
       });
     });
@@ -772,10 +799,21 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
   }
   var STATE_COLOUR = {
     ACTIVE: 'var(--s-run)', READY: 'var(--s-idle)', INTERRUPTED: 'var(--s-alarm)',
-    STOPPED: 'var(--s-off)', PROGRAM_STOPPED: '#C0623A', OPTIONAL_STOP: '#5A6B75',
+    STOPPED: 'var(--s-off)', PROGRAM_STOPPED: '#ff7a45', OPTIONAL_STOP: '#6a7c94',
     FEED_HOLD: 'var(--s-setup)', UNAVAILABLE: 'var(--ring-bg)'
   };
+  var STATE_TINT = {
+    ACTIVE: 'rgba(31,214,95,.14)', READY: 'rgba(255,176,32,.14)', INTERRUPTED: 'rgba(255,100,112,.12)',
+    STOPPED: 'rgba(132,145,168,.14)', PROGRAM_STOPPED: 'rgba(255,122,69,.13)',
+    OPTIONAL_STOP: 'rgba(132,145,168,.14)', FEED_HOLD: 'rgba(179,136,255,.12)',
+    UNAVAILABLE: 'rgba(132,145,168,.1)'
+  };
   function stateWord(s) { return String(s || '').replace(/_/g, ' ').toLowerCase(); }
+  /* One pill, built the same way everywhere it appears. */
+  function statePill(k) {
+    return '<span class="pill" style="background:' + (STATE_TINT[k] || 'var(--s-off-b)') +
+           ';color:' + (STATE_COLOUR[k] || 'var(--s-off)') + '">' + esc(stateWord(k)) + '</span>';
+  }
 
   /* ------------------------------------------------------------ andon */
   function renderAndon(d) {
@@ -871,15 +909,14 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
     var total = Object.keys(d.byState).reduce(function (a, k) { return a + d.byState[k]; }, 0);
     var stateRows = Object.keys(d.byState).sort(function (a, b) { return d.byState[b] - d.byState[a]; })
       .map(function (k) {
-        return ['<span class="pill" style="background:' + (STATE_COLOUR[k] || 'var(--s-off)') +
-                ';color:#fff">' + esc(stateWord(k)) + '</span>',
+        return [statePill(k),
                 dur(d.byState[k]),
                 hbar(total ? d.byState[k] / total * 100 : 0, STATE_COLOUR[k] || 'var(--s-off)'),
                 total ? Math.round(d.byState[k] / total * 100) + '%' : '—'];
       });
     var rows = d.intervals.slice(0, 80).map(function (i) {
       return [esc(i.machine),
-              '<span class="pill" style="background:' + (STATE_COLOUR[i.state] || 'var(--s-off)') + ';color:#fff">' + esc(stateWord(i.state)) + '</span>',
+              statePill(i.state),
               '<span class="m">' + esc(i.program || '—') + '</span>',
               clock(i.start), i.end ? clock(i.end) : '<span class="sb">open</span>',
               '<b>' + dur(i.seconds) + '</b>',
@@ -1260,8 +1297,8 @@ setInterval(()=>{const d=new Date();document.getElementById('clk').textContent=
   }
 
   var BTN = 'display:inline-block;padding:14px 18px;border-radius:8px;border:1px solid var(--rule);' +
-            'background:#fff;font:inherit;font-weight:600;cursor:pointer;min-width:120px;text-align:center';
-  var BTN_P = BTN + ';background:var(--navy);color:#fff;border-color:var(--navy)';
+            'background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;min-width:120px;text-align:center';
+  var BTN_P = BTN + ';background:var(--navy);color:#06121f;border-color:var(--navy)';
 
   /* ------------------------------------------------------- lock screen */
   function lockScreen() {
